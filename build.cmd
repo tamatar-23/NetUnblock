@@ -1,6 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
+set VERSION=1.1.0
 set GDPI_VER=0.2.3rc3
 set GDPI_ZIP=goodbyedpi-0.2.3rc3-2
 set SYS=%WINDIR%\System32
@@ -32,9 +33,9 @@ copy /y LICENSE dist\NetUnblock\licenses\LICENSE-NetUnblock.txt >nul
 copy /y README.md dist\NetUnblock\ >nul
 
 :: 4. Zip
-"%SYS%\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "Compress-Archive -Force -Path dist\NetUnblock -DestinationPath dist\NetUnblock-v1.0.0.zip" || goto :err
+"%SYS%\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "Compress-Archive -Force -Path dist\NetUnblock -DestinationPath dist\NetUnblock-v%VERSION%.zip" || goto :err
 echo.
-echo Built: dist\NetUnblock\NetUnblock.exe and dist\NetUnblock-v1.0.0.zip
+echo Built: dist\NetUnblock\NetUnblock.exe and dist\NetUnblock-v%VERSION%.zip
 exit /b 0
 
 :err

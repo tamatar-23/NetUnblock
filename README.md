@@ -12,9 +12,10 @@ It's **not a VPN**. Your traffic doesn't go through any outside server, so you k
 - **Auto-start**: runs in the background every time Windows starts (as a Windows service)
 - **Discord fix**: for networks that also block Discord's server addresses (fixes the app getting stuck on "Checking for updates")
 - **Test sites**: shows whether Reddit, Steam, Discord and Google open, and how fast
+- **Runs in the background**: closing the window hides it to the system tray (the icon near the clock, which shows a green dot when ON). Click the icon to reopen it, or right-click → **Exit** to quit.
 
 ## How to use
-1. Download `NetUnblock-v1.0.0.zip` from [Releases](../../releases) and extract it anywhere.
+1. Download `NetUnblock-v1.1.0.zip` from [Releases](../../releases) and extract it anywhere.
 2. Double-click **NetUnblock.exe** and click **Yes** on the admin prompt (the bypass needs admin rights).
 3. Click **START**.
 4. Click **Test sites**. If sites still say BLOCKED, choose another **Mode** and test again.
@@ -32,7 +33,7 @@ Needs only Windows 10/11 (the C# compiler is built into .NET Framework 4.x):
 ```
 build.cmd
 ```
-It downloads the official GoodbyeDPI release, compiles `NetUnblock.exe`, and creates `dist\NetUnblock-v1.0.0.zip`.
+It downloads the official GoodbyeDPI release, compiles `NetUnblock.exe`, and creates `dist\NetUnblock-v1.1.0.zip`.
 
 ## Uninstall
 1. Untick **Auto-start** and **Discord fix**.

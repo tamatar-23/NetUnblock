@@ -14,8 +14,8 @@ using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("NetUnblock")]
 [assembly: System.Reflection.AssemblyProduct("NetUnblock")]
-[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.1.0.0")]
 
 namespace NetUnblock
 {
@@ -62,6 +62,10 @@ namespace NetUnblock
         CheckBox autoBox, discordBox;
         TextBox log;
         bool loading = true;
+        bool exiting, trayTipShown;
+        NotifyIcon tray;
+        ToolStripMenuItem trayToggle;
+        Icon iconOn, iconOff;
 
         static readonly Color Bg = Color.FromArgb(24, 26, 31);
         static readonly Color Panel = Color.FromArgb(34, 37, 44);
@@ -121,8 +125,10 @@ namespace NetUnblock
             ResumeLayout(false);
             PerformLayout();
 
+            SetupTray();
             LoadState();
-            FormClosing += delegate { if (proc != null && !proc.HasExited) StopManual(); };
+            FormClosing += OnClosing;
+            Resize += delegate { if (WindowState == FormWindowState.Minimized) HideToTray(); };
         }
 
         void Log(string s)
@@ -169,6 +175,87 @@ namespace NetUnblock
             status.Text = on ? (ServiceRunning() ? "ON (background service)" : "ON") : "OFF";
             toggle.Text = on ? "STOP" : "START";
             toggle.BackColor = on ? Red : Accent;
+            if (tray != null)
+            {
+                tray.Icon = on ? iconOn : iconOff;
+                tray.Text = on ? "NetUnblock - ON" : "NetUnblock - OFF";
+                trayToggle.Text = on ? "Stop" : "Start";
+            }
+        }
+
+        // ---------- tray / background ----------
+        void SetupTray()
+        {
+            Icon baseIcon = null;
+            try { baseIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+            if (baseIcon == null) baseIcon = SystemIcons.Application;
+            iconOn = DotIcon(baseIcon, Green);
+            iconOff = DotIcon(baseIcon, Red);
+
+            var menu = new ContextMenuStrip();
+            menu.Items.Add("Open NetUnblock", null, delegate { ShowFromTray(); });
+            trayToggle = new ToolStripMenuItem("Start", null, delegate { if (IsRunning()) StopAll(); else StartManual(); });
+            menu.Items.Add(trayToggle);
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Exit", null, delegate { ExitApp(); });
+            menu.Items[0].Font = new Font(menu.Font, FontStyle.Bold);
+
+            tray = new NotifyIcon { Icon = iconOff, Text = "NetUnblock", ContextMenuStrip = menu, Visible = true };
+            tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) ShowFromTray(); };
+        }
+
+        static Icon DotIcon(Icon baseIcon, Color c)
+        {
+            var bmp = new Bitmap(32, 32);
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                g.DrawIcon(new Icon(baseIcon, 32, 32), new Rectangle(0, 0, 32, 32));
+                g.FillEllipse(Brushes.White, 17, 17, 15, 15);
+                using (var b = new SolidBrush(c)) g.FillEllipse(b, 19, 19, 11, 11);
+            }
+            return Icon.FromHandle(bmp.GetHicon());
+        }
+
+        void HideToTray()
+        {
+            Hide();
+            if (!trayTipShown)
+            {
+                trayTipShown = true;
+                tray.ShowBalloonTip(3000, "NetUnblock is still running",
+                    "It keeps working in the background. Click the tray icon to open it, or right-click > Exit to turn it off.", ToolTipIcon.Info);
+            }
+        }
+
+        public void ShowFromTray()
+        {
+            if (!IsHandleCreated) return;
+            if (InvokeRequired) { BeginInvoke(new Action(ShowFromTray)); return; }
+            Show();
+            if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+            Activate();
+            BringToFront();
+            RefreshUi();
+        }
+
+        void OnClosing(object sender, FormClosingEventArgs e)
+        {
+            if (!exiting && e.CloseReason != CloseReason.WindowsShutDown && e.CloseReason != CloseReason.TaskManagerClosing)
+            {
+                e.Cancel = true;   // X button: keep running in the tray
+                HideToTray();
+                return;
+            }
+            if (proc != null && !proc.HasExited) StopManual();
+            tray.Visible = false;
+            tray.Dispose();
+        }
+
+        void ExitApp()
+        {
+            exiting = true;
+            Close();
         }
 
         // ---------- manual run ----------
@@ -426,11 +513,16 @@ namespace NetUnblock
         {
             ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; // TLS 1.2
             bool created;
-            using (new Mutex(true, "NetUnblock_SingleInstance", out created))
+            using (var showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, "NetUnblock_Show", out created))
             {
-                if (!created) { MessageBox.Show("NetUnblock is already running."); return; }
+                // Already running (maybe hidden in the tray): ask that copy to show its window.
+                if (!created) { showSignal.Set(); return; }
                 Application.EnableVisualStyles();
-                Application.Run(new MainForm());
+                var form = new MainForm();
+                var t = new Thread(() => { while (showSignal.WaitOne()) form.ShowFromTray(); });
+                t.IsBackground = true;
+                t.Start();
+                Application.Run(form);
             }
         }
     }
