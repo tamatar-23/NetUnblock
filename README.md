@@ -4,6 +4,12 @@ A simple one-click Windows app for getting past **DPI website blocking** on Wi-F
 
 It's **not a VPN**. Your traffic doesn't go through any outside server, so you keep **full speed and normal latency**. It runs [GoodbyeDPI](https://github.com/ValdikSS/GoodbyeDPI), which changes how your PC starts each secure connection so the network filter can't read which site you're visiting.
 
+<p align="center">
+  <a href="https://github.com/violet-non-rendered-object/NetUnblock/releases/latest/download/NetUnblock.zip"><img src="https://img.shields.io/badge/Download%20for%20Windows-NetUnblock.zip-2ea44f?style=for-the-badge&logo=windows&logoColor=white" alt="Download NetUnblock for Windows"></a>
+  <br>
+  <sub>Windows 10 / 11 (64-bit) &middot; <a href="https://github.com/violet-non-rendered-object/NetUnblock/releases">All releases</a></sub>
+</p>
+
 ![NetUnblock](docs/screenshot.png)
 
 ## Features
@@ -15,7 +21,7 @@ It's **not a VPN**. Your traffic doesn't go through any outside server, so you k
 - **Runs in the background**: closing the window hides it to the system tray (the icon near the clock, which shows a green dot when ON). Click the icon to reopen it, or right-click → **Exit** to quit.
 
 ## How to use
-1. Download `NetUnblock-v1.1.0.zip` from [Releases](../../releases) and extract it anywhere.
+1. **[Download NetUnblock.zip](https://github.com/violet-non-rendered-object/NetUnblock/releases/latest/download/NetUnblock.zip)** and extract it anywhere.
 2. Double-click **NetUnblock.exe** and click **Yes** on the admin prompt (the bypass needs admin rights).
 3. Click **START**.
 4. Click **Test sites**. If sites still say BLOCKED, choose another **Mode** and test again.
@@ -33,7 +39,7 @@ Needs only Windows 10/11 (the C# compiler is built into .NET Framework 4.x):
 ```
 build.cmd
 ```
-It downloads the official GoodbyeDPI release, compiles `NetUnblock.exe`, and creates `dist\NetUnblock-v1.1.0.zip`.
+It downloads the official GoodbyeDPI release, compiles `NetUnblock.exe`, and creates `dist\NetUnblock.zip`.
 
 ## Uninstall
 1. Untick **Auto-start** and **Discord fix**.

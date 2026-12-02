@@ -33,9 +33,9 @@ copy /y LICENSE dist\NetUnblock\licenses\LICENSE-NetUnblock.txt >nul
 copy /y README.md dist\NetUnblock\ >nul
 
 :: 4. Zip
-"%SYS%\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "Compress-Archive -Force -Path dist\NetUnblock -DestinationPath dist\NetUnblock-v%VERSION%.zip" || goto :err
+"%SYS%\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "Compress-Archive -Force -Path dist\NetUnblock -DestinationPath dist\NetUnblock.zip" || goto :err
 echo.
-echo Built: dist\NetUnblock\NetUnblock.exe and dist\NetUnblock-v%VERSION%.zip
+echo Built: dist\NetUnblock\NetUnblock.exe and dist\NetUnblock.zip
 exit /b 0
 
 :err
