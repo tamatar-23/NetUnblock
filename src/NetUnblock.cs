@@ -80,7 +80,7 @@ namespace NetUnblock
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(440, 470);
+            ClientSize = new Size(440, 512);
             BackColor = Bg; ForeColor = Fg;
             Font = new Font("Segoe UI", 10f);
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
@@ -111,7 +111,13 @@ namespace NetUnblock
 
             log = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Location = new Point(20, 352), Size = new Size(400, 100), BackColor = Panel, ForeColor = Fg, BorderStyle = BorderStyle.None, Font = new Font("Consolas", 9f) };
 
-            Controls.AddRange(new Control[] { title, sub, dot, status, toggle, modeLbl, modeBox, autoBox, discordBox, testBtn, log });
+            var donate = new Button { Text = "☕  Buy me a coffee", Location = new Point(20, 466), Size = new Size(190, 34), FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(255, 221, 0), ForeColor = Color.FromArgb(24, 26, 31), Font = new Font("Segoe UI Semibold", 10f), Cursor = Cursors.Hand };
+            donate.FlatAppearance.BorderSize = 0;
+            donate.Click += delegate { using (var d = new DonateForm()) d.ShowDialog(this); };
+            var gh = new LinkLabel { Text = "GitHub", AutoSize = true, Location = new Point(370, 474), LinkColor = Muted, ActiveLinkColor = Fg };
+            gh.LinkClicked += delegate { Util.OpenUrl(Donate.Get("github")); };
+
+            Controls.AddRange(new Control[] { title, sub, dot, status, toggle, modeLbl, modeBox, autoBox, discordBox, testBtn, log, donate, gh });
             ResumeLayout(false);
             PerformLayout();
 
@@ -329,6 +335,87 @@ namespace NetUnblock
             });
             t.IsBackground = true;
             t.Start();
+        }
+    }
+
+    internal static class Util
+    {
+        public static void OpenUrl(string url)
+        {
+            try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
+            catch (Exception ex) { MessageBox.Show("Could not open browser: " + ex.Message); }
+        }
+    }
+
+    // Reads donation settings embedded from src/donate.txt
+    internal static class Donate
+    {
+        static System.Collections.Generic.Dictionary<string, string> cfg;
+        public static string Get(string key)
+        {
+            if (cfg == null)
+            {
+                cfg = new System.Collections.Generic.Dictionary<string, string>();
+                var s = typeof(Donate).Assembly.GetManifestResourceStream("donate.txt");
+                if (s != null)
+                    using (var r = new StreamReader(s))
+                    {
+                        string line;
+                        while ((line = r.ReadLine()) != null)
+                        {
+                            line = line.Trim();
+                            int i = line.IndexOf('=');
+                            if (line.Length == 0 || line[0] == '#' || i < 0) continue;
+                            cfg[line.Substring(0, i).Trim()] = line.Substring(i + 1).Trim();
+                        }
+                    }
+            }
+            string v;
+            return cfg.TryGetValue(key, out v) ? v : "";
+        }
+    }
+
+    internal class DonateForm : Form
+    {
+        public DonateForm()
+        {
+            SuspendLayout();
+            AutoScaleDimensions = new SizeF(96f, 96f);
+            AutoScaleMode = AutoScaleMode.Dpi;
+            Text = "Support NetUnblock";
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false; MinimizeBox = false; ShowInTaskbar = false;
+            StartPosition = FormStartPosition.CenterParent;
+            ClientSize = new Size(360, 520);
+            BackColor = Color.FromArgb(24, 26, 31); ForeColor = Color.FromArgb(230, 232, 236);
+            Font = new Font("Segoe UI", 10f);
+            var muted = Color.FromArgb(150, 156, 168);
+
+            var h1 = new Label { Text = "Thanks for supporting! ❤", Font = new Font("Segoe UI Semibold", 14f), AutoSize = true, Location = new Point(20, 14) };
+            var india = new Label { Text = "India: pay with UPI", Font = new Font("Segoe UI Semibold", 11f), AutoSize = true, Location = new Point(20, 54) };
+            var hint = new Label { Text = "Scan with GPay, PhonePe, Paytm or any UPI app", ForeColor = muted, AutoSize = true, Location = new Point(20, 78) };
+
+            var qr = new PictureBox { Location = new Point(70, 104), Size = new Size(220, 220), SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.White };
+            var s = typeof(DonateForm).Assembly.GetManifestResourceStream("upi_qr.png");
+            if (s != null) qr.Image = Image.FromStream(s);
+
+            string upi = Donate.Get("upi_id");
+            var upiBox = new TextBox { Text = upi, ReadOnly = true, Location = new Point(20, 338), Width = 230, BackColor = Color.FromArgb(34, 37, 44), ForeColor = Color.FromArgb(230, 232, 236), BorderStyle = BorderStyle.FixedSingle, Font = new Font("Consolas", 10f) };
+            var copy = new Button { Text = "Copy", Location = new Point(258, 336), Size = new Size(82, 28), FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(34, 37, 44), Cursor = Cursors.Hand };
+            copy.Click += delegate { try { Clipboard.SetText(upi); copy.Text = "Copied!"; } catch { } };
+
+            var intl = new Label { Text = "Outside India", Font = new Font("Segoe UI Semibold", 11f), AutoSize = true, Location = new Point(20, 386) };
+            var intlBtn = new Button { Text = "☕  Support on Ko-fi (card / PayPal)", Location = new Point(20, 414), Size = new Size(320, 40), FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(255, 221, 0), ForeColor = Color.FromArgb(24, 26, 31), Font = new Font("Segoe UI Semibold", 10f), Cursor = Cursors.Hand };
+            intlBtn.FlatAppearance.BorderSize = 0;
+            intlBtn.Click += delegate { Util.OpenUrl(Donate.Get("international")); };
+
+            var close = new Button { Text = "Close", Location = new Point(240, 470), Size = new Size(100, 32), FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(34, 37, 44), DialogResult = DialogResult.OK, Cursor = Cursors.Hand };
+            CancelButton = close;
+            Shown += delegate { ActiveControl = close; upiBox.SelectionLength = 0; };
+
+            Controls.AddRange(new Control[] { h1, india, hint, qr, upiBox, copy, intl, intlBtn, close });
+            ResumeLayout(false);
+            PerformLayout();
         }
     }
 

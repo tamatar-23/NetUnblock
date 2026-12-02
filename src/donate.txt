@@ -1,0 +1,5 @@
+# Donation settings. Edit these, then run:  python src\make_qr.py  and  build.cmd
+upi_id=illusiont@ptyes
+upi_name=NetUnblock
+international=https://ko-fi.com/nonrender77
+github=https://github.com/violet-non-rendered-object/NetUnblock

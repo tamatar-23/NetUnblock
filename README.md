@@ -47,6 +47,19 @@ It downloads the official GoodbyeDPI release, compiles `NetUnblock.exe`, and cre
 | 3 | `-9 --fake-gen=5 --fake-from-hex=160301` |
 | 4 | `-9` |
 
+## Support the project
+If NetUnblock helped you, you can support it:
+
+**India (UPI):** scan with GPay, PhonePe, Paytm or any UPI app, or send to `illusiont@ptyes`
+
+<img src="docs/upi_qr.png" width="200" alt="UPI QR code">
+
+**Outside India (card / PayPal) via Ko-fi:**
+
+[![Ko-fi](https://img.shields.io/badge/Support%20on%20Ko--fi-FF5E5B?style=for-the-badge&logo=kofi&logoColor=white)](https://ko-fi.com/nonrender77)
+
+You can also click **Buy me a coffee** inside the app.
+
 ## Disclaimer
 For educational use and for getting past censorship. Respect your network's rules and your local laws. You use this at your own risk.
 

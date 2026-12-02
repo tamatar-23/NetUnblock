@@ -20,6 +20,7 @@ if exist dist rmdir /s /q dist
 mkdir dist\NetUnblock\bin
 "%CSC%" /nologo /target:winexe /optimize+ /platform:x64 /out:dist\NetUnblock\NetUnblock.exe ^
   /win32manifest:src\app.manifest /win32icon:src\icon.ico ^
+  /resource:src\donate.txt,donate.txt /resource:src\upi_qr.png,upi_qr.png ^
   /r:System.ServiceProcess.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Core.dll ^
   src\NetUnblock.cs || goto :err
 
