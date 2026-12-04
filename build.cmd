@@ -1,7 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-set VERSION=1.2.0
+set VERSION=1.3.1
 set GDPI_VER=0.2.3rc3
 set GDPI_ZIP=goodbyedpi-0.2.3rc3-2
 set SYS=%WINDIR%\System32
@@ -19,7 +19,7 @@ if not exist vendor\%GDPI_ZIP%\x86_64\goodbyedpi.exe (
 :: 2. Compile
 if exist dist rmdir /s /q dist
 mkdir dist\NetUnblock\bin
-"%CSC%" /nologo /target:winexe /optimize+ /platform:x64 /out:dist\NetUnblock\NetUnblock.exe ^
+"%CSC%" /nologo /codepage:65001 /target:winexe /optimize+ /platform:x64 /out:dist\NetUnblock\NetUnblock.exe ^
   /win32manifest:src\app.manifest /win32icon:src\icon.ico ^
   /resource:src\donate.txt,donate.txt /resource:src\upi_qr.png,upi_qr.png ^
   /r:System.ServiceProcess.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Core.dll ^
@@ -30,7 +30,6 @@ copy /y vendor\%GDPI_ZIP%\x86_64\* dist\NetUnblock\bin\ >nul
 mkdir dist\NetUnblock\licenses
 copy /y vendor\%GDPI_ZIP%\licenses\* dist\NetUnblock\licenses\ >nul
 copy /y LICENSE dist\NetUnblock\licenses\LICENSE-NetUnblock.txt >nul
-copy /y README.md dist\NetUnblock\ >nul
 
 :: 4. Zip
 "%SYS%\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "Compress-Archive -Force -Path dist\NetUnblock -DestinationPath dist\NetUnblock.zip" || goto :err

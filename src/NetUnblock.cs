@@ -16,8 +16,8 @@ using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("NetUnblock")]
 [assembly: System.Reflection.AssemblyProduct("NetUnblock")]
-[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.2.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.3.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.3.1.0")]
 
 namespace NetUnblock
 {
@@ -43,10 +43,10 @@ namespace NetUnblock
         };
 
         static readonly Mode[] Modes = {
-            new Mode("Mode 1 - Fragment + reverse (recommended)", "-5 -e1 --native-frag --reverse-frag"),
-            new Mode("Mode 2 - Fragment by SNI", "-9 --frag-by-sni"),
-            new Mode("Mode 3 - Fake packets", "-9 --fake-gen=5 --fake-from-hex=160301"),
-            new Mode("Mode 4 - Basic", "-9"),
+            new Mode("Mode 1 - Fragment + reverse (recommended)", "-5 -e1 --native-frag --reverse-frag --port 5223"),
+            new Mode("Mode 2 - Fragment by SNI", "-9 --frag-by-sni --port 5223"),
+            new Mode("Mode 3 - Fake packets", "-9 --fake-gen=5 --fake-from-hex=160301 --port 5223"),
+            new Mode("Mode 4 - Basic", "-9 --port 5223"),
         };
 
         [DllImport("dnsapi.dll")] static extern uint DnsFlushResolverCache();
@@ -61,7 +61,7 @@ namespace NetUnblock
         Label status, dot;
         Button toggle, testBtn;
         ComboBox modeBox;
-        CheckBox autoBox, discordBox;
+        CheckBox autoBox, discordBox, riotBox;
         TextBox log;
         bool loading = true;
         bool exiting, trayTipShown;
@@ -110,12 +110,14 @@ namespace NetUnblock
             autoBox.CheckedChanged += delegate { if (!loading) SetAutostart(autoBox.Checked); };
             discordBox = new CheckBox { Text = "Discord fix (app, updates and voice calls)", AutoSize = true, Location = new Point(20, 280) };
             discordBox.CheckedChanged += delegate { if (!loading) SetDiscordFix(discordBox.Checked); };
+            riotBox = new CheckBox { Text = "Valorant fix (Riot Client stuck updating / downloading)", AutoSize = true, Location = new Point(20, 306) };
+            riotBox.CheckedChanged += delegate { if (!loading) SetRiotFix(riotBox.Checked); };
 
-            testBtn = new Button { Text = "Test sites", Location = new Point(20, 312), Size = new Size(120, 32), FlatStyle = FlatStyle.Flat, BackColor = Panel, ForeColor = Fg, Cursor = Cursors.Hand };
+            testBtn = new Button { Text = "Test sites", Location = new Point(20, 338), Size = new Size(120, 32), FlatStyle = FlatStyle.Flat, BackColor = Panel, ForeColor = Fg, Cursor = Cursors.Hand };
             testBtn.FlatAppearance.BorderColor = Color.FromArgb(60, 64, 74);
             testBtn.Click += delegate { RunTests(); };
 
-            log = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Location = new Point(20, 352), Size = new Size(400, 100), BackColor = Panel, ForeColor = Fg, BorderStyle = BorderStyle.None, Font = new Font("Consolas", 9f) };
+            log = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Location = new Point(20, 378), Size = new Size(400, 76), BackColor = Panel, ForeColor = Fg, BorderStyle = BorderStyle.None, Font = new Font("Consolas", 9f) };
 
             var donate = new Button { Text = "☕  Buy me a coffee", Location = new Point(20, 466), Size = new Size(190, 34), FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(255, 221, 0), ForeColor = Color.FromArgb(24, 26, 31), Font = new Font("Segoe UI Semibold", 10f), Cursor = Cursors.Hand };
             donate.FlatAppearance.BorderSize = 0;
@@ -123,7 +125,7 @@ namespace NetUnblock
             var gh = new LinkLabel { Text = "GitHub", AutoSize = true, Location = new Point(370, 474), LinkColor = Muted, ActiveLinkColor = Fg };
             gh.LinkClicked += delegate { Util.OpenUrl(Donate.Get("github")); };
 
-            Controls.AddRange(new Control[] { title, sub, dot, status, toggle, modeLbl, modeBox, autoBox, discordBox, testBtn, log, donate, gh });
+            Controls.AddRange(new Control[] { title, sub, dot, status, toggle, modeLbl, modeBox, autoBox, discordBox, riotBox, testBtn, log, donate, gh });
             ResumeLayout(false);
             PerformLayout();
 
@@ -174,10 +176,20 @@ namespace NetUnblock
             autoBox.Checked = ServiceExists();
             bool fix = Setting("discordfix") == "1" || (Setting("discordfix") == "" && HostsHasBlock());
             discordBox.Checked = fix;
+            riotBox.Checked = Setting("riotfix") == "1";
             loading = false;
             if (!File.Exists(GdpiExe)) Log("ERROR: bin\\goodbyedpi.exe not found next to the app.");
             else Log("Ready.");
-            if (fix) EnableDiscordDns();
+            if (appDir.IndexOf("OneDrive", StringComparison.OrdinalIgnoreCase) >= 0)
+                Log("Tip: the app is inside OneDrive. For reliable auto-start, move the folder to e.g. C:\\NetUnblock and open it from there.");
+            bool admin = new System.Security.Principal.WindowsPrincipal(System.Security.Principal.WindowsIdentity.GetCurrent())
+                .IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+            if (!admin) Log("Not running as administrator: system changes are disabled.");
+            else
+            {
+                RepairAutostart();
+                if (fix || riotBox.Checked) EnableDiscordDns();
+            }
             RefreshUi();
         }
 
@@ -359,6 +371,7 @@ namespace NetUnblock
             if (on)
             {
                 StopManual(); KillStray();
+                if (ServiceExists()) { Sc("stop " + ServiceName); Sc("delete " + ServiceName); Thread.Sleep(800); }
                 string bin = "\\\"" + GdpiExe + "\\\" " + Current.Args;
                 Sc("create " + ServiceName + " binPath= \"" + bin + "\" start= auto DisplayName= \"NetUnblock (GoodbyeDPI)\"");
                 Sc("description " + ServiceName + " \"DPI bypass started by NetUnblock\"");
@@ -381,16 +394,36 @@ namespace NetUnblock
 
         void Sc(string args) { Run(Path.Combine(sysDir, "sc.exe"), args); }
 
-        void Run(string exe, string args)
+        int Run(string exe, string args)
         {
             try
             {
                 var p = Process.Start(new ProcessStartInfo(exe, args)
-                { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true });
+                { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true });
                 p.StandardOutput.ReadToEnd();
+                p.StandardError.ReadToEnd();
                 p.WaitForExit(10000);
+                return p.ExitCode;
             }
-            catch (Exception ex) { Log(Path.GetFileName(exe) + " failed: " + ex.Message); }
+            catch (Exception ex) { Log(Path.GetFileName(exe) + " failed: " + ex.Message); return -1; }
+        }
+
+        // If the app folder was moved, the service/login task still point to the old place: re-create them here.
+        void RepairAutostart()
+        {
+            if (!ServiceExists()) return;
+            string image = "";
+            try
+            {
+                using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + ServiceName))
+                    image = (k == null ? "" : k.GetValue("ImagePath") as string) ?? "";
+            }
+            catch { }
+            bool serviceOk = image.IndexOf(GdpiExe, StringComparison.OrdinalIgnoreCase) >= 0 && image.EndsWith(Current.Args);
+            bool taskOk = Run(Path.Combine(sysDir, "schtasks.exe"), "/Query /TN \"NetUnblock\"") == 0;
+            if (serviceOk && taskOk) return;
+            Log(serviceOk ? "Login task was missing; re-creating it." : "Auto-start pointed to an old folder; fixing it for this folder.");
+            SetAutostart(true);   // stops/deletes the old service, creates service + login task for this folder
         }
 
         // ---------- start hidden in the tray (--tray) ----------
@@ -433,10 +466,33 @@ namespace NetUnblock
 
             settings["discordfix"] = on ? "1" : "0";
             SaveSettings();
-            if (on) EnableDiscordDns(); else DisableDiscordDns();
-            DnsFlushResolverCache();
+            UpdateRedirect();
             Log(on ? "Discord fix ON (text, updates and voice). Restart Discord: tray icon > Quit Discord, then reopen."
                    : "Discord fix OFF.");
+        }
+
+        void SetRiotFix(bool on)
+        {
+            settings["riotfix"] = on ? "1" : "0";
+            SaveSettings();
+            UpdateRedirect();
+            Log(on ? "Valorant fix ON. Restart the Riot Client (tray icon > Exit), then open Valorant."
+                   : "Valorant fix OFF.");
+        }
+
+        string[] RedirectSuffixes()
+        {
+            var list = new System.Collections.Generic.List<string>();
+            if (discordBox.Checked) list.AddRange(DiscordDns.DiscordSuffixes);
+            if (riotBox.Checked) list.AddRange(DiscordDns.RiotSuffixes);
+            return list.ToArray();
+        }
+
+        // One local DNS server serves both fixes; it runs while at least one of them is ticked.
+        void UpdateRedirect()
+        {
+            if (discordBox.Checked || riotBox.Checked) EnableDiscordDns();
+            else DisableDiscordDns();
         }
 
         // ---------- Discord voice: local DNS + adapter DNS switch ----------
@@ -499,8 +555,10 @@ namespace NetUnblock
             if (dns == null || !dns.Running)
             {
                 dns = new DiscordDns(DiscordIp, upstream.ToArray(), Log);
-                if (dns.Start()) Log("Discord voice DNS running (" + adapters.Length + " network adapter(s) switched).");
+                dns.SetSuffixes(RedirectSuffixes());
+                if (dns.Start()) Log("Redirect DNS running (" + adapters.Length + " network adapter(s) switched).");
             }
+            else dns.SetSuffixes(RedirectSuffixes());
             DnsFlushResolverCache();
         }
 
@@ -585,8 +643,12 @@ namespace NetUnblock
     // Needed for voice: Discord's voice engine resolves random servers (c-xxxx-xxxx.discord.media) through Windows DNS.
     internal class DiscordDns
     {
-        static readonly string[] Suffixes = { "discord.com", "discord.gg", "discord.media", "discordapp.com",
-                                              "discordapp.net", "discord.dev", "discord.new", "discord.co" };
+        public static readonly string[] DiscordSuffixes = { "discord.com", "discord.gg", "discord.media", "discordapp.com",
+                                                            "discordapp.net", "discord.dev", "discord.new", "discord.co" };
+        // Riot's patch/download CDN flips between Cloudflare and CloudFront; the CloudFront route is blocked.
+        public static readonly string[] RiotSuffixes = { "riotcdn.net" };
+        string[] Suffixes = DiscordSuffixes;
+        public void SetSuffixes(string[] s) { Suffixes = s; }
         readonly byte[] cfIp;
         readonly IPEndPoint[] upstreams;
         readonly Action<string> log;
@@ -679,7 +741,7 @@ namespace NetUnblock
             }
         }
 
-        static bool IsDiscord(string name)
+        bool IsDiscord(string name)
         {
             foreach (var s in Suffixes) if (name == s || name.EndsWith("." + s)) return true;
             return false;
