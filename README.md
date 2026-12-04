@@ -16,7 +16,7 @@ It's **not a VPN**. Your traffic doesn't go through any outside server, so you k
 - **One button**: START / STOP
 - **4 bypass modes**. If one doesn't work on your network, pick another.
 - **Auto-start**: runs in the background every time Windows starts (as a Windows service)
-- **Discord fix**: for networks that also block Discord's server addresses (fixes the app getting stuck on "Checking for updates")
+- **Discord fix**: for networks that also block Discord's server addresses. It fixes the app getting stuck on "Checking for updates" **and voice calls / screen share stuck on "RTC Connecting"**. A tiny DNS server built into the app sends only Discord's names, including its random voice servers, to a reachable address. Games and everything else use your normal DNS, and their traffic never passes through it.
 - **Test sites**: shows whether Reddit, Steam, Discord and Google open, and how fast
 - **Runs in the background**: closing the window hides it to the system tray (the icon near the clock, which shows a green dot when ON). Click the icon to reopen it, or right-click → **Exit** to quit.
 
@@ -27,7 +27,7 @@ It's **not a VPN**. Your traffic doesn't go through any outside server, so you k
 4. Click **Test sites**. If sites still say BLOCKED, choose another **Mode** and test again.
 5. Optional:
    - Tick **Run automatically when Windows starts** so you never have to open it again.
-   - If the Discord app is stuck on "Checking for updates", tick **Discord fix**, then fully quit Discord (tray icon → Quit Discord) and reopen it.
+   - If Discord is stuck on "Checking for updates", or voice calls won't connect, tick **Discord fix**. Then fully quit Discord (tray icon → Quit Discord) and reopen it. Keep NetUnblock running (it can sit in the tray) for voice to keep working. **Exit** puts your normal DNS back.
 
 Keep the `bin` folder next to `NetUnblock.exe`.
 

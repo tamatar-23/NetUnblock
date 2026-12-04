@@ -6,6 +6,8 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.ServiceProcess;
 using System.Text;
@@ -14,8 +16,8 @@ using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("NetUnblock")]
 [assembly: System.Reflection.AssemblyProduct("NetUnblock")]
-[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.1.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.2.0.0")]
 
 namespace NetUnblock
 {
@@ -106,7 +108,7 @@ namespace NetUnblock
 
             autoBox = new CheckBox { Text = "Run automatically when Windows starts", AutoSize = true, Location = new Point(20, 252) };
             autoBox.CheckedChanged += delegate { if (!loading) SetAutostart(autoBox.Checked); };
-            discordBox = new CheckBox { Text = "Discord fix (if the Discord app won't connect/update)", AutoSize = true, Location = new Point(20, 280) };
+            discordBox = new CheckBox { Text = "Discord fix (app, updates and voice calls)", AutoSize = true, Location = new Point(20, 280) };
             discordBox.CheckedChanged += delegate { if (!loading) SetDiscordFix(discordBox.Checked); };
 
             testBtn = new Button { Text = "Test sites", Location = new Point(20, 312), Size = new Size(120, 32), FlatStyle = FlatStyle.Flat, BackColor = Panel, ForeColor = Fg, Cursor = Cursors.Hand };
@@ -138,24 +140,52 @@ namespace NetUnblock
         }
 
         // ---------- state ----------
+        readonly System.Collections.Generic.Dictionary<string, string> settings = new System.Collections.Generic.Dictionary<string, string>();
+
+        void LoadSettings()
+        {
+            try
+            {
+                if (!File.Exists(SettingsPath)) return;
+                foreach (var raw in File.ReadAllLines(SettingsPath))
+                {
+                    var line = raw.Trim();
+                    int i = line.IndexOf('=');
+                    if (i > 0) settings[line.Substring(0, i)] = line.Substring(i + 1);
+                    else if (line.Length > 0) settings["mode"] = line;          // v1.0/1.1 format: just the mode number
+                }
+            }
+            catch { }
+        }
+
+        void SaveSettings()
+        {
+            try { File.WriteAllLines(SettingsPath, settings.Select(kv => kv.Key + "=" + kv.Value).ToArray()); } catch { }
+        }
+
+        string Setting(string key) { string v; return settings.TryGetValue(key, out v) ? v : ""; }
+
         void LoadState()
         {
-            int idx = 0;
-            try { if (File.Exists(SettingsPath)) int.TryParse(File.ReadAllText(SettingsPath).Trim(), out idx); } catch { }
-            if (idx < 0 || idx >= Modes.Length) idx = 0;
+            LoadSettings();
+            int idx;
+            if (!int.TryParse(Setting("mode"), out idx) || idx < 0 || idx >= Modes.Length) idx = 0;
             modeBox.SelectedIndex = idx;
             autoBox.Checked = ServiceExists();
-            discordBox.Checked = HostsHasBlock();
+            bool fix = Setting("discordfix") == "1" || (Setting("discordfix") == "" && HostsHasBlock());
+            discordBox.Checked = fix;
             loading = false;
             if (!File.Exists(GdpiExe)) Log("ERROR: bin\\goodbyedpi.exe not found next to the app.");
             else Log("Ready.");
+            if (fix) EnableDiscordDns();
             RefreshUi();
         }
 
         void OnModeChanged()
         {
             if (loading) return;
-            try { File.WriteAllText(SettingsPath, modeBox.SelectedIndex.ToString()); } catch { }
+            settings["mode"] = modeBox.SelectedIndex.ToString();
+            SaveSettings();
             Log("Mode: " + Current.Args);
             if (ServiceExists()) { SetAutostart(false); SetAutostart(true); }
             else if (proc != null && !proc.HasExited) { StopManual(); StartManual(); }
@@ -248,6 +278,8 @@ namespace NetUnblock
                 return;
             }
             if (proc != null && !proc.HasExited) StopManual();
+            // Put normal DNS back on Exit (not on Windows shutdown: the backup DNS covers that, and we re-apply at login).
+            if (dns != null && e.CloseReason != CloseReason.WindowsShutDown) DisableDiscordDns();
             tray.Visible = false;
             tray.Dispose();
         }
@@ -331,28 +363,47 @@ namespace NetUnblock
                 Sc("create " + ServiceName + " binPath= \"" + bin + "\" start= auto DisplayName= \"NetUnblock (GoodbyeDPI)\"");
                 Sc("description " + ServiceName + " \"DPI bypass started by NetUnblock\"");
                 Sc("start " + ServiceName);
-                Log("Auto-start ON (runs in background at every boot).");
+                // Also open the app (hidden in the tray) at login, for the Discord voice DNS.
+                Run(Path.Combine(sysDir, "schtasks.exe"), "/Create /F /TN \"NetUnblock\" /SC ONLOGON /RL HIGHEST /TR \"\\\"" +
+                    Application.ExecutablePath + "\\\" --tray\"");
+                Log("Auto-start ON (bypass runs at boot; app opens in the tray at login).");
             }
             else
             {
                 Sc("stop " + ServiceName);
                 Sc("delete " + ServiceName);
+                Run(Path.Combine(sysDir, "schtasks.exe"), "/Delete /F /TN \"NetUnblock\"");
                 Log("Auto-start OFF.");
             }
             Thread.Sleep(500);
             RefreshUi();
         }
 
-        void Sc(string args)
+        void Sc(string args) { Run(Path.Combine(sysDir, "sc.exe"), args); }
+
+        void Run(string exe, string args)
         {
             try
             {
-                var p = Process.Start(new ProcessStartInfo(Path.Combine(sysDir, "sc.exe"), args)
+                var p = Process.Start(new ProcessStartInfo(exe, args)
                 { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true });
                 p.StandardOutput.ReadToEnd();
                 p.WaitForExit(10000);
             }
-            catch (Exception ex) { Log("sc failed: " + ex.Message); }
+            catch (Exception ex) { Log(Path.GetFileName(exe) + " failed: " + ex.Message); }
+        }
+
+        // ---------- start hidden in the tray (--tray) ----------
+        public bool StartHidden;
+        protected override void SetVisibleCore(bool value)
+        {
+            if (StartHidden)
+            {
+                StartHidden = false;
+                if (!IsHandleCreated) CreateHandle();
+                value = false;
+            }
+            base.SetVisibleCore(value);
         }
 
         // ---------- Discord hosts fix ----------
@@ -377,10 +428,115 @@ namespace NetUnblock
                 }
                 File.SetAttributes(HostsPath, FileAttributes.Normal);
                 File.WriteAllText(HostsPath, text, new UTF8Encoding(false));
-                DnsFlushResolverCache();
-                Log(on ? "Discord fix ON. Restart Discord (Quit from tray)." : "Discord fix OFF.");
             }
             catch (Exception ex) { Log("Hosts edit failed: " + ex.Message); }
+
+            settings["discordfix"] = on ? "1" : "0";
+            SaveSettings();
+            if (on) EnableDiscordDns(); else DisableDiscordDns();
+            DnsFlushResolverCache();
+            Log(on ? "Discord fix ON (text, updates and voice). Restart Discord: tray icon > Quit Discord, then reopen."
+                   : "Discord fix OFF.");
+        }
+
+        // ---------- Discord voice: local DNS + adapter DNS switch ----------
+        DiscordDns dns;
+
+        static NetworkInterface[] ActiveAdapters()
+        {
+            return NetworkInterface.GetAllNetworkInterfaces().Where(n =>
+                n.OperationalStatus == OperationalStatus.Up &&
+                n.NetworkInterfaceType != NetworkInterfaceType.Loopback &&
+                n.NetworkInterfaceType != NetworkInterfaceType.Tunnel &&
+                n.GetIPProperties().GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork)).ToArray();
+        }
+
+        static string[] Ipv4Dns(NetworkInterface n)
+        {
+            return n.GetIPProperties().DnsAddresses
+                .Where(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a))
+                .Select(a => a.ToString()).ToArray();
+        }
+
+        static string StaticDns(NetworkInterface n)
+        {
+            try
+            {
+                using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
+                    @"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\" + n.Id))
+                {
+                    var v = k == null ? null : k.GetValue("NameServer") as string;
+                    return v == null ? "" : v.Replace(' ', ',').Trim(',');
+                }
+            }
+            catch { return ""; }
+        }
+
+        void EnableDiscordDns()
+        {
+            var adapters = ActiveAdapters();
+            var upstream = new System.Collections.Generic.List<string>();
+            foreach (var n in adapters)
+            {
+                var current = Ipv4Dns(n);
+                foreach (var d in current) if (!upstream.Contains(d)) upstream.Add(d);
+                string key = "dnsbak." + n.Id;
+                bool alreadyOurs = n.GetIPProperties().DnsAddresses.Any(a => IPAddress.IsLoopback(a));
+                if (Setting(key) == "")
+                {
+                    // Already pointing at 127.0.0.1 with no saved backup (e.g. set by hand): assume router/DHCP DNS.
+                    string st = StaticDns(n);
+                    settings[key] = (!alreadyOurs && st.Length > 0) ? "static:" + st : "dhcp";
+                }
+                string backup = current.Length > 0 ? current[0] : "8.8.8.8";
+                Ps("Set-DnsClientServerAddress -InterfaceIndex " + n.GetIPProperties().GetIPv4Properties().Index +
+                   " -ServerAddresses 127.0.0.1," + backup);
+            }
+            SaveSettings();
+            if (!upstream.Contains("8.8.8.8")) upstream.Add("8.8.8.8");
+            if (!upstream.Contains("1.1.1.1")) upstream.Add("1.1.1.1");
+
+            if (dns == null || !dns.Running)
+            {
+                dns = new DiscordDns(DiscordIp, upstream.ToArray(), Log);
+                if (dns.Start()) Log("Discord voice DNS running (" + adapters.Length + " network adapter(s) switched).");
+            }
+            DnsFlushResolverCache();
+        }
+
+        void DisableDiscordDns()
+        {
+            foreach (var n in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                string key = "dnsbak." + n.Id;
+                string bak = Setting(key);
+                if (bak == "") continue;
+                int idx;
+                try { idx = n.GetIPProperties().GetIPv4Properties().Index; } catch { continue; }
+                if (bak.StartsWith("static:"))
+                    Ps("Set-DnsClientServerAddress -InterfaceIndex " + idx + " -ServerAddresses " + bak.Substring(7));
+                else
+                    Ps("Set-DnsClientServerAddress -InterfaceIndex " + idx + " -ResetServerAddresses");
+                settings.Remove(key);
+            }
+            SaveSettings();
+            if (dns != null) { dns.Stop(); dns = null; }
+            DnsFlushResolverCache();
+            Log("Network DNS restored to normal.");
+        }
+
+        void Ps(string command)
+        {
+            try
+            {
+                var exe = Path.Combine(sysDir, @"WindowsPowerShell\v1.0\powershell.exe");
+                var p = Process.Start(new ProcessStartInfo(exe, "-NoProfile -NonInteractive -Command \"" + command + "\"")
+                { CreateNoWindow = true, UseShellExecute = false, RedirectStandardError = true });
+                string err = p.StandardError.ReadToEnd();
+                p.WaitForExit(15000);
+                if (err.Trim().Length > 0) Log("DNS change error: " + err.Trim().Split('\n')[0]);
+            }
+            catch (Exception ex) { Log("PowerShell failed: " + ex.Message); }
         }
 
         static string RemoveBlock(string text)
@@ -422,6 +578,148 @@ namespace NetUnblock
             });
             t.IsBackground = true;
             t.Start();
+        }
+    }
+
+    // Tiny local DNS server: Discord names -> unblocked Cloudflare IP, everything else forwarded unchanged.
+    // Needed for voice: Discord's voice engine resolves random servers (c-xxxx-xxxx.discord.media) through Windows DNS.
+    internal class DiscordDns
+    {
+        static readonly string[] Suffixes = { "discord.com", "discord.gg", "discord.media", "discordapp.com",
+                                              "discordapp.net", "discord.dev", "discord.new", "discord.co" };
+        readonly byte[] cfIp;
+        readonly IPEndPoint[] upstreams;
+        readonly Action<string> log;
+        Socket sock;
+        volatile bool running;
+        public int Port = 53;
+
+        public DiscordDns(string ip, string[] upstreamIps, Action<string> logger)
+        {
+            cfIp = IPAddress.Parse(ip).GetAddressBytes();
+            upstreams = upstreamIps.Select(u => new IPEndPoint(IPAddress.Parse(u), 53)).ToArray();
+            log = logger;
+        }
+
+        public bool Running { get { return running; } }
+
+        public bool Start()
+        {
+            try
+            {
+                sock = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+                sock.IOControl(-1744830452, new byte[] { 0 }, null);   // SIO_UDP_CONNRESET off
+                sock.Bind(new IPEndPoint(IPAddress.Loopback, Port));
+            }
+            catch (Exception ex)
+            {
+                log("Discord DNS could not start: " + ex.Message + " (is another DNS tool using port 53?)");
+                try { sock.Close(); } catch { }
+                return false;
+            }
+            running = true;
+            var t = new Thread(Loop) { IsBackground = true, Name = "DiscordDns" };
+            t.Start();
+            return true;
+        }
+
+        public void Stop()
+        {
+            running = false;
+            try { sock.Close(); } catch { }
+        }
+
+        void Loop()
+        {
+            var buf = new byte[4096];
+            while (running)
+            {
+                EndPoint from = new IPEndPoint(IPAddress.Any, 0);
+                int n;
+                try { n = sock.ReceiveFrom(buf, ref from); }
+                catch { if (running) continue; else break; }
+                var pkt = new byte[n];
+                Array.Copy(buf, pkt, n);
+                var client = from;
+                ThreadPool.QueueUserWorkItem(delegate { Handle(pkt, client); });
+            }
+        }
+
+        void Handle(byte[] pkt, EndPoint client)
+        {
+            try
+            {
+                int qend; ushort qtype;
+                string name = ParseName(pkt, out qtype, out qend);
+                if (name != null && IsDiscord(name))
+                {
+                    sock.SendTo(BuildAnswer(pkt, qend, qtype), client);
+                    return;
+                }
+            }
+            catch { }
+            foreach (var up in upstreams)
+            {
+                try
+                {
+                    using (var u = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp))
+                    {
+                        u.ReceiveTimeout = 3000;
+                        u.SendTo(pkt, up);
+                        var rbuf = new byte[4096];
+                        EndPoint r = new IPEndPoint(IPAddress.Any, 0);
+                        int m = u.ReceiveFrom(rbuf, ref r);
+                        var resp = new byte[m];
+                        Array.Copy(rbuf, resp, m);
+                        sock.SendTo(resp, client);
+                        return;
+                    }
+                }
+                catch { }
+            }
+        }
+
+        static bool IsDiscord(string name)
+        {
+            foreach (var s in Suffixes) if (name == s || name.EndsWith("." + s)) return true;
+            return false;
+        }
+
+        static string ParseName(byte[] p, out ushort qtype, out int qend)
+        {
+            qtype = 0; qend = 0;
+            if (p.Length < 17) return null;
+            var sb = new StringBuilder();
+            int off = 12;
+            while (off < p.Length && p[off] != 0)
+            {
+                int len = p[off];
+                if (len > 63 || off + 1 + len > p.Length) return null;
+                if (sb.Length > 0) sb.Append('.');
+                sb.Append(Encoding.ASCII.GetString(p, off + 1, len));
+                off += 1 + len;
+            }
+            off++;
+            if (off + 4 > p.Length) return null;
+            qtype = (ushort)((p[off] << 8) | p[off + 1]);
+            qend = off + 4;
+            return sb.ToString().ToLowerInvariant();
+        }
+
+        byte[] BuildAnswer(byte[] q, int qend, ushort qtype)
+        {
+            var ms = new MemoryStream();
+            ms.Write(q, 0, 2);                                   // transaction id
+            ms.Write(new byte[] { 0x81, 0x80 }, 0, 2);           // response, NOERROR
+            bool a = qtype == 1;
+            ms.Write(new byte[] { 0, 1, 0, (byte)(a ? 1 : 0), 0, 0, 0, 0 }, 0, 8);
+            ms.Write(q, 12, qend - 12);                          // question
+            if (a)
+            {
+                ms.Write(new byte[] { 0xC0, 0x0C, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4 }, 0, 12);
+                ms.Write(cfIp, 0, 4);
+            }
+            return ms.ToArray();                                 // AAAA/others: empty answer -> IPv4 is used
         }
     }
 
@@ -519,6 +817,7 @@ namespace NetUnblock
                 if (!created) { showSignal.Set(); return; }
                 Application.EnableVisualStyles();
                 var form = new MainForm();
+                form.StartHidden = Environment.GetCommandLineArgs().Any(a => a == "--tray");
                 var t = new Thread(() => { while (showSignal.WaitOne()) form.ShowFromTray(); });
                 t.IsBackground = true;
                 t.Start();
