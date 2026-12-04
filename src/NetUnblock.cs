@@ -1,4 +1,4 @@
-// NetUnblock - a simple GUI for GoodbyeDPI.
+// NetUnblock - one-click DPI bypass for Windows.
 // Build: build.cmd (uses the C# compiler that ships with Windows / .NET Framework 4.x)
 using System;
 using System.Diagnostics;
@@ -16,8 +16,11 @@ using System.Windows.Forms;
 
 [assembly: System.Reflection.AssemblyTitle("NetUnblock")]
 [assembly: System.Reflection.AssemblyProduct("NetUnblock")]
-[assembly: System.Reflection.AssemblyVersion("1.3.1.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.3.1.0")]
+[assembly: System.Reflection.AssemblyCompany("NetUnblock")]
+[assembly: System.Reflection.AssemblyCopyright("Copyright (c) NetUnblock contributors, MIT License")]
+[assembly: System.Reflection.AssemblyDescription("One-click DPI bypass for Windows")]
+[assembly: System.Reflection.AssemblyVersion("1.4.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.0.0")]
 
 namespace NetUnblock
 {
@@ -53,7 +56,7 @@ namespace NetUnblock
 
         readonly string appDir = AppDomain.CurrentDomain.BaseDirectory;
         readonly string sysDir = Environment.SystemDirectory;
-        string GdpiExe { get { return Path.Combine(appDir, "bin", "goodbyedpi.exe"); } }
+        string GdpiExe { get { return Path.Combine(appDir, "bin", "nu-engine.exe"); } }
         string HostsPath { get { return Path.Combine(sysDir, @"drivers\etc\hosts"); } }
         string SettingsPath { get { return Path.Combine(appDir, "settings.txt"); } }
 
@@ -178,7 +181,7 @@ namespace NetUnblock
             discordBox.Checked = fix;
             riotBox.Checked = Setting("riotfix") == "1";
             loading = false;
-            if (!File.Exists(GdpiExe)) Log("ERROR: bin\\goodbyedpi.exe not found next to the app.");
+            if (!File.Exists(GdpiExe)) Log("ERROR: bin\\nu-engine.exe not found next to the app.");
             else Log("Ready.");
             if (appDir.IndexOf("OneDrive", StringComparison.OrdinalIgnoreCase) >= 0)
                 Log("Tip: the app is inside OneDrive. For reliable auto-start, move the folder to e.g. C:\\NetUnblock and open it from there.");
@@ -305,7 +308,7 @@ namespace NetUnblock
         // ---------- manual run ----------
         void StartManual()
         {
-            if (!File.Exists(GdpiExe)) { Log("goodbyedpi.exe missing."); return; }
+            if (!File.Exists(GdpiExe)) { Log("bin\\nu-engine.exe missing."); return; }
             KillStray();
             var psi = new ProcessStartInfo(GdpiExe, Current.Args)
             {
@@ -316,7 +319,7 @@ namespace NetUnblock
             {
                 proc = Process.Start(psi);
                 Thread.Sleep(800);
-                if (proc.HasExited) Log("GoodbyeDPI exited (code " + proc.ExitCode + "). Run as administrator?");
+                if (proc.HasExited) Log("Bypass engine exited (code " + proc.ExitCode + "). Run as administrator?");
                 else Log("Started: " + Current.Args);
             }
             catch (Exception ex) { Log("Start failed: " + ex.Message); }
@@ -344,7 +347,7 @@ namespace NetUnblock
 
         void KillStray()
         {
-            foreach (var p in Process.GetProcessesByName("goodbyedpi"))
+            foreach (var p in Process.GetProcessesByName("nu-engine").Concat(Process.GetProcessesByName("goodbyedpi")))
             {
                 try { if (!ServiceRunning()) { p.Kill(); p.WaitForExit(2000); } } catch { }
             }
@@ -373,7 +376,7 @@ namespace NetUnblock
                 StopManual(); KillStray();
                 if (ServiceExists()) { Sc("stop " + ServiceName); Sc("delete " + ServiceName); Thread.Sleep(800); }
                 string bin = "\\\"" + GdpiExe + "\\\" " + Current.Args;
-                Sc("create " + ServiceName + " binPath= \"" + bin + "\" start= auto DisplayName= \"NetUnblock (GoodbyeDPI)\"");
+                Sc("create " + ServiceName + " binPath= \"" + bin + "\" start= auto DisplayName= \"NetUnblock\"");
                 Sc("description " + ServiceName + " \"DPI bypass started by NetUnblock\"");
                 Sc("start " + ServiceName);
                 // Also open the app (hidden in the tray) at login, for the Discord voice DNS.

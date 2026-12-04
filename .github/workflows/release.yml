@@ -1,0 +1,99 @@
+# Builds NetUnblock from source on GitHub's servers, signs it with SignPath (once set up)
+# and attaches NetUnblock.zip to a draft release.
+#
+# Run it by pushing a tag like v1.4.0, or from the Actions tab (Run workflow).
+# Signing turns on automatically when the SIGNPATH_API_TOKEN secret and the
+# SIGNPATH_ORGANIZATION_ID variable exist in the repo settings.
+name: Build and release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      SIGNPATH_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version
+        id: ver
+        shell: bash
+        run: |
+          v=$(grep -oP 'AssemblyFileVersion\("\K[0-9]+\.[0-9]+\.[0-9]+' src/NetUnblock.cs)
+          if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" != "v$v" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match AssemblyFileVersion $v in src/NetUnblock.cs"; exit 1
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils unzip
+
+      - name: Build engine from source
+        shell: msys2 {0}
+        run: bash engine/build.sh "${{ steps.ver.outputs.version }}" engine-out/bin
+
+      - name: Build app
+        shell: cmd
+        run: |
+          set VERSION=${{ steps.ver.outputs.version }}
+          set NU_ENGINE_DIR=%GITHUB_WORKSPACE%\engine-out
+          set NU_NO_ZIP=1
+          call build.cmd
+
+      - name: Upload unsigned build
+        id: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: NetUnblock-unsigned
+          path: dist/NetUnblock
+
+      - name: Sign with SignPath
+        if: env.SIGNPATH_TOKEN != ''
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'NetUnblock' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.upload.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed/NetUnblock
+
+      - name: Make NetUnblock.zip
+        shell: pwsh
+        run: |
+          $src = if (Test-Path signed/NetUnblock) { "signed/NetUnblock" } else { "dist/NetUnblock" }
+          Write-Host "Packaging $src"
+          if (-not (Test-Path signed/NetUnblock)) { Write-Host "::warning::Not signed (SignPath not configured yet)" }
+          New-Item -ItemType Directory -Force out/NetUnblock | Out-Null
+          Copy-Item "$src/*" out/NetUnblock -Recurse
+          Compress-Archive -Force -Path out/NetUnblock -DestinationPath NetUnblock.zip
+          Get-ChildItem out/NetUnblock -Recurse -Include *.exe,*.dll,*.sys | ForEach-Object {
+            $s = Get-AuthenticodeSignature $_.FullName
+            "{0,-20} {1}" -f $_.Name, $s.Status
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NetUnblock-zip
+          path: NetUnblock.zip
+
+      - name: Draft release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          name: NetUnblock ${{ github.ref_name }}
+          files: NetUnblock.zip
