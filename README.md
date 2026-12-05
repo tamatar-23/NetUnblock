@@ -9,10 +9,36 @@ A one-click Windows app for getting past **DPI website blocking** on networks th
 </p>
 
 ## How to use
-1. Download **NetUnblock.zip** and extract it to a permanent folder (for example `C:\NetUnblock`).
+1. Download **NetUnblock.zip** and extract it to a permanent folder, for example `C:\NetUnblock`. Don't run it from inside the zip or from Downloads; auto-start remembers the folder it was started from.
 2. Run **NetUnblock.exe** and click **Yes** on the admin prompt.
-3. Click **START**. If sites still don't open, choose another **Mode**.
-4. Optional: **Run automatically when Windows starts**, **Discord fix**, **Valorant fix**.
+3. Pick a **Mode** (start with **Mode 1**) and click **START**.
+4. Open a blocked site. If it still doesn't load, click **STOP**, choose the next Mode and **START** again.
+5. Tick the extras you need:
+   - **Run automatically when Windows starts**: keeps the bypass on after every restart.
+   - **Discord fix**: Discord text, updates and voice. Fully quit Discord (tray icon > Quit Discord) and reopen it.
+   - **Valorant fix**: Riot Client, Valorant patching and the friends list. Exit the Riot Client from its tray icon and reopen it.
+6. Click the window's **X** to hide it in the tray; the bypass keeps running. Right-click the tray icon > **Exit** turns everything off.
+
+### Which mode?
+| Mode | Use it when |
+|---|---|
+| Mode 1 - Fragment + reverse | Default. Works on most networks. |
+| Mode 2 - Fragment by SNI | Mode 1 doesn't open a site. |
+| Mode 3 - Fake packets | Modes 1 and 2 fail. |
+| Mode 4 - Basic | Lightest; for networks with simple blocking. |
+| Mode 5 - Fixed TTL | Valorant shows **VAN 68**, or Vanguard can't connect. Safe to keep on all the time. |
+
+### Valorant
+1. Tick **Valorant fix**, select **Mode 5** and click **START**.
+2. Exit the Riot Client from its tray icon, then open Valorant again.
+3. Don't **Exit** NetUnblock during a match. It switches DNS back and the game disconnects.
+
+NetUnblock only affects logins, updates, chat and Vanguard. In-match traffic doesn't pass through it, so high ping or jitter in a match comes from the network itself (weak Wi-Fi, a busy shared network). A cable, 5 GHz Wi-Fi or Valorant's *Network Buffering: Moderate* setting helps there.
+
+### Troubleshooting
+- **"Windows protected your PC"**: the app isn't code-signed. Click *More info > Run anyway*. If Smart App Control blocks it, it has to be turned off in Windows Security > App & browser control.
+- **Auto-start stopped working after moving the folder**: untick and tick *Run automatically* again from the new folder.
+- **Nothing opens at all**: try each Mode; some networks only allow one of them.
 
 ## What it changes on your PC
 - Installs a Windows service named **NetUnblock** (only when *Run automatically* is ticked) and a sign-in task that opens the app in the tray.
@@ -21,12 +47,6 @@ A one-click Windows app for getting past **DPI website blocking** on networks th
 
 ## Uninstall
 Untick *Run automatically*, *Discord fix* and *Valorant fix*, click **STOP**, then **Exit** from the tray icon and delete the folder.
-
-## Code signing policy
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
-
-- Committers and approvers: [violet-non-rendered-object](https://github.com/violet-non-rendered-object)
-- Every release is built from this repository's source code by GitHub Actions ([workflow](.github/workflows/release.yml)) and each signing request is approved manually.
 
 ## Privacy policy
 This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
