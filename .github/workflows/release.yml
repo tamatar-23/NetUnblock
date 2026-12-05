@@ -1,5 +1,5 @@
-# Builds NetUnblock from source on GitHub's servers, signs it with SignPath (once set up)
-# and attaches NetUnblock.zip to a draft release.
+# Builds NetUnblock on GitHub's servers and publishes NetUnblock.zip as a release.
+# Release notes come from .github/release-notes/<tag>.md.
 #
 # Run it by pushing a tag like v1.4.0, or from the Actions tab (Run workflow).
 # Signing turns on automatically when the SIGNPATH_API_TOKEN secret and the
@@ -33,13 +33,17 @@ jobs:
           fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
 
+      # The from-source engine is only used for signed builds. Unsigned releases ship the
+      # official engine binaries (the tested setup), downloaded by build.cmd.
       - uses: msys2/setup-msys2@v2
+        if: env.SIGNPATH_TOKEN != ''
         with:
           msystem: MINGW64
           update: false
           install: mingw-w64-x86_64-gcc mingw-w64-x86_64-binutils unzip
 
       - name: Build engine from source
+        if: env.SIGNPATH_TOKEN != ''
         shell: msys2 {0}
         run: bash engine/build.sh "${{ steps.ver.outputs.version }}" engine-out/bin
 
@@ -47,7 +51,7 @@ jobs:
         shell: cmd
         run: |
           set VERSION=${{ steps.ver.outputs.version }}
-          set NU_ENGINE_DIR=%GITHUB_WORKSPACE%\engine-out
+          if exist engine-out\bin set NU_ENGINE_DIR=%GITHUB_WORKSPACE%\engine-out
           set NU_NO_ZIP=1
           call build.cmd
 
@@ -90,10 +94,12 @@ jobs:
           name: NetUnblock-zip
           path: NetUnblock.zip
 
-      - name: Draft release
+      - name: Publish release
         if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v2
         with:
-          draft: true
-          name: NetUnblock ${{ github.ref_name }}
+          draft: false
+          make_latest: true
+          name: NetUnblock ${{ steps.ver.outputs.version }}
+          body_path: .github/release-notes/${{ github.ref_name }}.md
           files: NetUnblock.zip
