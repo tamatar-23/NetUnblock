@@ -5,6 +5,7 @@ if not defined VERSION set VERSION=1.4.1
 set GDPI_VER=0.2.3rc3
 set GDPI_ZIP=goodbyedpi-0.2.3rc3-2
 set SYS=%WINDIR%\System32
+if not defined DIST set DIST=dist
 set CSC=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe
 
 :: The bypass engine (bin\nu-engine.exe) is built from source by engine\build.sh on GitHub
@@ -23,33 +24,33 @@ if not exist vendor\%GDPI_ZIP%\x86_64\goodbyedpi.exe (
 
 :compile
 :: 2. Compile
-if exist dist rmdir /s /q dist
-mkdir dist\NetUnblock\bin
-"%CSC%" /nologo /codepage:65001 /target:winexe /optimize+ /platform:x64 /out:dist\NetUnblock\NetUnblock.exe ^
+if exist %DIST% rmdir /s /q %DIST%
+mkdir %DIST%\NetUnblock\bin
+"%CSC%" /nologo /codepage:65001 /target:winexe /optimize+ /platform:x64 /out:%DIST%\NetUnblock\NetUnblock.exe ^
   /win32manifest:src\app.manifest /win32icon:src\icon.ico ^
   /resource:src\donate.txt,donate.txt /resource:src\upi_qr.png,upi_qr.png ^
   /r:System.ServiceProcess.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Core.dll ^
   src\NetUnblock.cs || goto :err
 
 :: 3. Bundle the engine + licenses
-mkdir dist\NetUnblock\licenses
+mkdir %DIST%\NetUnblock\licenses
 if defined NU_ENGINE_DIR (
-  copy /y "%NU_ENGINE_DIR%\bin\*" dist\NetUnblock\bin\ >nul || goto :err
-  copy /y "%NU_ENGINE_DIR%\licenses\*" dist\NetUnblock\licenses\ >nul || goto :err
+  copy /y "%NU_ENGINE_DIR%\bin\*" %DIST%\NetUnblock\bin\ >nul || goto :err
+  copy /y "%NU_ENGINE_DIR%\licenses\*" %DIST%\NetUnblock\licenses\ >nul || goto :err
 ) else (
-  copy /y vendor\%GDPI_ZIP%\x86_64\goodbyedpi.exe dist\NetUnblock\bin\nu-engine.exe >nul || goto :err
-  copy /y vendor\%GDPI_ZIP%\x86_64\WinDivert.dll dist\NetUnblock\bin\ >nul || goto :err
-  copy /y vendor\%GDPI_ZIP%\x86_64\WinDivert64.sys dist\NetUnblock\bin\ >nul || goto :err
-  copy /y vendor\%GDPI_ZIP%\licenses\* dist\NetUnblock\licenses\ >nul
+  copy /y vendor\%GDPI_ZIP%\x86_64\goodbyedpi.exe %DIST%\NetUnblock\bin\nu-engine.exe >nul || goto :err
+  copy /y vendor\%GDPI_ZIP%\x86_64\WinDivert.dll %DIST%\NetUnblock\bin\ >nul || goto :err
+  copy /y vendor\%GDPI_ZIP%\x86_64\WinDivert64.sys %DIST%\NetUnblock\bin\ >nul || goto :err
+  copy /y vendor\%GDPI_ZIP%\licenses\* %DIST%\NetUnblock\licenses\ >nul
 )
-copy /y LICENSE dist\NetUnblock\licenses\LICENSE-NetUnblock.txt >nul
+copy /y LICENSE %DIST%\NetUnblock\licenses\LICENSE-NetUnblock.txt >nul
 
 :: 4. Zip (skipped on CI, where the zip is made after signing)
 if defined NU_NO_ZIP goto :done
-"%SYS%\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "Compress-Archive -Force -Path dist\NetUnblock -DestinationPath dist\NetUnblock.zip" || goto :err
+"%SYS%\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "Compress-Archive -Force -Path %DIST%\NetUnblock -DestinationPath %DIST%\NetUnblock.zip" || goto :err
 :done
 echo.
-echo Built: dist\NetUnblock
+echo Built: %DIST%\NetUnblock
 exit /b 0
 
 :err
