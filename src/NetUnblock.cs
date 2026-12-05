@@ -19,8 +19,8 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyCompany("NetUnblock")]
 [assembly: System.Reflection.AssemblyCopyright("Copyright (c) NetUnblock contributors, MIT License")]
 [assembly: System.Reflection.AssemblyDescription("One-click DPI bypass for Windows")]
-[assembly: System.Reflection.AssemblyVersion("1.4.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.1.0")]
 
 namespace NetUnblock
 {
@@ -50,6 +50,9 @@ namespace NetUnblock
             new Mode("Mode 2 - Fragment by SNI", "-9 --frag-by-sni --port 5223"),
             new Mode("Mode 3 - Fake packets", "-9 --fake-gen=5 --fake-from-hex=160301 --port 5223"),
             new Mode("Mode 4 - Basic", "-9 --port 5223"),
+            // Same as Mode 1 but decoy packets use a fixed TTL. Needed on networks where the filter in
+            // front of Riot Vanguard's server (ap2.vg.ac.pvp.net) ignores Mode 1 -> Valorant VAN 68.
+            new Mode("Mode 5 - Fixed TTL (use if Valorant shows VAN 68)", "-5 --set-ttl 4 -e1 --native-frag --reverse-frag --port 5223"),
         };
 
         [DllImport("dnsapi.dll")] static extern uint DnsFlushResolverCache();
