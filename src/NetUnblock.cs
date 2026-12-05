@@ -723,25 +723,39 @@ namespace NetUnblock
                 }
             }
             catch { }
-            foreach (var up in upstreams)
+            // Ask every upstream at once and pass on the first answer. Asking them one after another
+            // made each lookup wait 3 s whenever the router's DNS did not answer.
+            try
             {
-                try
+                using (var u = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp))
                 {
-                    using (var u = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp))
+                    u.IOControl(-1744830452, new byte[] { 0 }, null);   // ignore ICMP "unreachable" from dead servers
+                    u.Bind(new IPEndPoint(IPAddress.Any, 0));
+                    var rbuf = new byte[4096];
+                    for (int attempt = 0; attempt < 2; attempt++)
                     {
-                        u.ReceiveTimeout = 3000;
-                        u.SendTo(pkt, up);
-                        var rbuf = new byte[4096];
-                        EndPoint r = new IPEndPoint(IPAddress.Any, 0);
-                        int m = u.ReceiveFrom(rbuf, ref r);
-                        var resp = new byte[m];
-                        Array.Copy(rbuf, resp, m);
-                        sock.SendTo(resp, client);
-                        return;
+                        foreach (var up in upstreams) { try { u.SendTo(pkt, up); } catch { } }
+                        var deadline = DateTime.UtcNow.AddMilliseconds(2000);
+                        while (DateTime.UtcNow < deadline)
+                        {
+                            int left = (int)(deadline - DateTime.UtcNow).TotalMilliseconds;
+                            if (left <= 0 || !u.Poll(left * 1000, SelectMode.SelectRead)) break;
+                            EndPoint r = new IPEndPoint(IPAddress.Any, 0);
+                            int m;
+                            try { m = u.ReceiveFrom(rbuf, ref r); } catch { continue; }
+                            // must be a reply to this query (same transaction id) from one of our servers
+                            if (m < 12 || rbuf[0] != pkt[0] || rbuf[1] != pkt[1]) continue;
+                            var rip = ((IPEndPoint)r).Address;
+                            if (!upstreams.Any(x => x.Address.Equals(rip))) continue;
+                            var resp = new byte[m];
+                            Array.Copy(rbuf, resp, m);
+                            sock.SendTo(resp, client);
+                            return;
+                        }
                     }
                 }
-                catch { }
             }
+            catch { }
         }
 
         bool IsDiscord(string name)
