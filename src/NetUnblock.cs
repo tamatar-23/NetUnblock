@@ -19,8 +19,8 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyCompany("NetUnblock")]
 [assembly: System.Reflection.AssemblyCopyright("Copyright (c) NetUnblock contributors, MIT License")]
 [assembly: System.Reflection.AssemblyDescription("One-click DPI bypass for Windows")]
-[assembly: System.Reflection.AssemblyVersion("1.4.4.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.4.0")]
+[assembly: System.Reflection.AssemblyVersion("1.5.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.5.0.0")]
 
 namespace NetUnblock
 {
@@ -46,18 +46,21 @@ namespace NetUnblock
         };
 
         static readonly Mode[] Modes = {
-            new Mode("Mode 1 - Fragment + reverse", "-5 -e1 --native-frag --reverse-frag --port 5223"),
-            new Mode("Mode 2 - Fragment by SNI", "-9 --frag-by-sni --port 5223"),
-            new Mode("Mode 3 - Fake packets", "-9 --fake-gen=5 --fake-from-hex=160301 --port 5223"),
-            new Mode("Mode 4 - Basic", "-9 --port 5223"),
+            new Mode("Mode 1 · Fragment", "-5 -e1 --native-frag --reverse-frag --port 5223"),
+            new Mode("Mode 2 · SNI split", "-9 --frag-by-sni --port 5223"),
+            new Mode("Mode 3 · Fake packets", "-9 --fake-gen=5 --fake-from-hex=160301 --port 5223"),
+            new Mode("Mode 4 · Basic", "-9 --port 5223"),
             // Same as Mode 1 but decoy packets use a fixed TTL. Some filters (Riot Vanguard, HoYoverse
             // launcher and logins) ignore Mode 1 and only let this through. Default for new installs.
-            new Mode("Mode 5 - Fixed TTL (recommended: most games and apps)", "-5 --set-ttl 4 -e1 --native-frag --reverse-frag --port 5223"),
+            new Mode("Mode 5 · Fixed TTL (recommended)", "-5 --set-ttl 4 -e1 --native-frag --reverse-frag --port 5223"),
         };
 
         const int DefaultMode = 4;   // Mode 5 (index kept stable: settings store the index)
 
         [DllImport("dnsapi.dll")] static extern uint DnsFlushResolverCache();
+        [DllImport("user32.dll")] static extern bool ReleaseCapture();
+        [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
+        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attr, ref int val, int size);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterWindowMessage(string msg);
         [DllImport("user32.dll")] static extern bool ChangeWindowMessageFilter(uint msg, uint flag);
 
@@ -78,6 +81,14 @@ namespace NetUnblock
         NotifyIcon tray;
         ToolStripMenuItem trayToggle;
         Icon iconOn, iconOff;
+
+        // The window is the animated themed UI (ui\index.html in WebView2). If WebView2 is missing
+        // or fails to start, the classic controls below are shown instead.
+        bool webMode;
+        WebUi web;
+        Control[] classic;
+        readonly System.Collections.Generic.List<string> logLines = new System.Collections.Generic.List<string>();
+        string UiDir { get { return Path.Combine(appDir, "ui"); } }
 
         static readonly Color Bg = Color.FromArgb(24, 26, 31);
         static readonly Color Panel = Color.FromArgb(34, 37, 44);
@@ -102,7 +113,7 @@ namespace NetUnblock
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
             var title = new Label { Text = "NetUnblock", Font = new Font("Segoe UI Semibold", 18f), AutoSize = true, Location = new Point(20, 14) };
-            var sub = new Label { Text = "Bypass DPI website blocking. No VPN, no speed loss.", ForeColor = Muted, AutoSize = true, Location = new Point(22, 50) };
+            var sub = new Label { Text = "Open blocked games, apps and sites. No VPN, no lag.", ForeColor = Muted, AutoSize = true, Location = new Point(22, 50) };
 
             dot = new Label { Text = "●", Font = new Font("Segoe UI", 14f), AutoSize = true, Location = new Point(20, 84), ForeColor = Red };
             status = new Label { Text = "OFF", Font = new Font("Segoe UI Semibold", 12f), AutoSize = true, Location = new Point(44, 88) };
@@ -111,7 +122,7 @@ namespace NetUnblock
             toggle.FlatAppearance.BorderSize = 0;
             toggle.Click += delegate { if (IsRunning()) StopAll(); else StartManual(); };
 
-            var modeLbl = new Label { Text = "Mode (try another if sites still don't open):", ForeColor = Muted, AutoSize = true, Location = new Point(20, 192) };
+            var modeLbl = new Label { Text = "Mode (Mode 5 · Fixed TTL works for most things):", ForeColor = Muted, AutoSize = true, Location = new Point(20, 192) };
             modeBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(20, 214), Width = 400, BackColor = Panel, ForeColor = Fg, FlatStyle = FlatStyle.Flat };
             modeBox.Items.AddRange(Modes);
             modeBox.SelectedIndexChanged += delegate { OnModeChanged(); };
@@ -126,6 +137,9 @@ namespace NetUnblock
             testBtn = new Button { Text = "Test sites", Location = new Point(20, 338), Size = new Size(120, 32), FlatStyle = FlatStyle.Flat, BackColor = Panel, ForeColor = Fg, Cursor = Cursors.Hand };
             testBtn.FlatAppearance.BorderColor = Color.FromArgb(60, 64, 74);
             testBtn.Click += delegate { RunTests(); };
+            var guideBtn = new Button { Text = "Read before use", Location = new Point(150, 338), Size = new Size(150, 32), FlatStyle = FlatStyle.Flat, BackColor = Panel, ForeColor = Fg, Cursor = Cursors.Hand };
+            guideBtn.FlatAppearance.BorderColor = Color.FromArgb(60, 64, 74);
+            guideBtn.Click += delegate { ShowGuide(); };
 
             log = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Location = new Point(20, 378), Size = new Size(400, 76), BackColor = Panel, ForeColor = Fg, BorderStyle = BorderStyle.None, Font = new Font("Consolas", 9f) };
 
@@ -135,7 +149,18 @@ namespace NetUnblock
             var gh = new LinkLabel { Text = "GitHub", AutoSize = true, Location = new Point(370, 474), LinkColor = Muted, ActiveLinkColor = Fg };
             gh.LinkClicked += delegate { Util.OpenUrl(Donate.Get("github")); };
 
-            Controls.AddRange(new Control[] { title, sub, dot, status, toggle, modeLbl, modeBox, autoBox, discordBox, riotBox, testBtn, log, donate, gh });
+            classic = new Control[] { title, sub, dot, status, toggle, modeLbl, modeBox, autoBox, discordBox, riotBox, testBtn, guideBtn, log, donate, gh };
+            try { webMode = File.Exists(Path.Combine(UiDir, "index.html")) && WebUi.Available(UiDir); } catch { webMode = false; }
+            if (webMode)
+            {
+                FormBorderStyle = FormBorderStyle.None;
+                ClientSize = new Size(370, 580);
+                BackColor = Color.FromArgb(5, 3, 7);
+                Load += delegate { StartWeb(); };
+                Resize += delegate { WebActive(); };
+                VisibleChanged += delegate { WebActive(); };
+            }
+            else Controls.AddRange(classic);
             ResumeLayout(false);
             PerformLayout();
 
@@ -147,7 +172,121 @@ namespace NetUnblock
         void Log(string s)
         {
             if (InvokeRequired) { BeginInvoke(new Action<string>(Log), s); return; }
-            log.AppendText(DateTime.Now.ToString("HH:mm:ss") + "  " + s + Environment.NewLine);
+            string line = DateTime.Now.ToString("HH:mm:ss") + "  " + s;
+            log.AppendText(line + Environment.NewLine);
+            logLines.Add(line);
+            if (logLines.Count > 300) logLines.RemoveAt(0);
+            if (web != null) web.Run("nuLog(" + Js(line) + ")");
+        }
+
+        // ---------- themed window (WebView2) ----------
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var cp = base.CreateParams;
+                if (webMode) { cp.Style |= 0x00020000 | 0x00080000; cp.ClassStyle |= 0x00020000; }   // minimize box + system menu (taskbar click), drop shadow
+                return cp;
+            }
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            if (webMode) { int round = 2; try { DwmSetWindowAttribute(Handle, 33, ref round, 4); } catch { } }   // Windows 11 rounded corners
+        }
+
+        void StartWeb()
+        {
+            if (web != null) return;
+            web = new WebUi(this, UiDir, OnWebMessage, delegate (string err) { BeginInvoke(new Action<string>(UseClassic), err); });
+        }
+
+        void UseClassic(string err)
+        {
+            if (!webMode) return;
+            webMode = false;
+            try { if (web != null) web.Dispose(); } catch { }
+            web = null;
+            float f = DeviceDpi / 96f;
+            FormBorderStyle = FormBorderStyle.FixedSingle;
+            BackColor = Bg;
+            ClientSize = new Size((int)(440 * f), (int)(512 * f));
+            foreach (var c in classic) c.Scale(new SizeF(f, f));
+            Controls.AddRange(classic);
+            Log("Themed window unavailable (" + err + "); using the classic window.");
+        }
+
+        // Minimized or in the tray: the page is hidden and suspended, so the animation uses no CPU.
+        void WebActive()
+        {
+            if (web != null) web.SetActive(Visible && WindowState != FormWindowState.Minimized);
+        }
+
+        static string Js(string s)
+        {
+            var sb = new StringBuilder("\"");
+            foreach (char c in s)
+            {
+                if (c == '\\' || c == '"') sb.Append('\\').Append(c);
+                else if (c < 32 || c == '\u2028' || c == '\u2029') sb.Append("\\u").Append(((int)c).ToString("x4"));
+                else sb.Append(c);
+            }
+            return sb.Append('"').ToString();
+        }
+
+        void PushState()
+        {
+            if (web == null) return;
+            string theme = Setting("theme"); if (theme == "") theme = "ember";
+            string json = "{\"on\":" + (IsRunning() ? "true" : "false") +
+                ",\"mode\":" + (modeBox.SelectedIndex + 1) +
+                ",\"auto\":" + (autoBox.Checked ? "true" : "false") +
+                ",\"discord\":" + (discordBox.Checked ? "true" : "false") +
+                ",\"riot\":" + (riotBox.Checked ? "true" : "false") +
+                ",\"theme\":" + Js(theme) +
+                ",\"anim\":" + (Setting("anim") == "0" ? "false" : "true") + "}";
+            web.Run("nuState(" + json + ")");
+        }
+
+        void OnWebMessage(string m)
+        {
+            if (m == null) return;
+            var a = m.Split(':');
+            switch (a[0])
+            {
+                case "ready":
+                    foreach (var l in logLines) web.Run("nuLog(" + Js(l) + ")");
+                    PushState(); break;
+                case "toggle":
+                    if (IsRunning()) StopAll(); else StartManual();
+                    PushState(); break;
+                case "opt":
+                    if (a.Length == 3)
+                    {
+                        bool v = a[2] == "1";
+                        if (a[1] == "auto") autoBox.Checked = v;
+                        else if (a[1] == "discord") discordBox.Checked = v;
+                        else if (a[1] == "riot") riotBox.Checked = v;
+                    }
+                    PushState(); break;
+                case "mode":
+                    int n;
+                    if (a.Length == 2 && int.TryParse(a[1], out n) && n >= 1 && n <= Modes.Length) modeBox.SelectedIndex = n - 1;
+                    PushState(); break;
+                case "theme":
+                    if (a.Length == 2) { settings["theme"] = a[1]; SaveSettings(); }
+                    break;
+                case "anim":
+                    if (a.Length == 2) { settings["anim"] = a[1] == "0" ? "0" : "1"; SaveSettings(); }
+                    PushState(); break;
+                case "test": RunTests(); break;
+                case "guide": ShowGuide(); break;
+                case "support": using (var d = new DonateForm()) d.ShowDialog(this); break;
+                case "drag": ReleaseCapture(); SendMessage(Handle, 0xA1, (IntPtr)2, IntPtr.Zero); break;
+                case "min": WindowState = FormWindowState.Minimized; break;
+                case "close": HideToTray(); break;
+            }
         }
 
         // ---------- state ----------
@@ -196,6 +335,12 @@ namespace NetUnblock
             if (!admin) Log("Not running as administrator: system changes are disabled.");
             else
             {
+                // Setup asks for auto-start with --setup-autostart (it removes the old service first).
+                if (Environment.GetCommandLineArgs().Any(a => a == "--setup-autostart") && !ServiceExists())
+                {
+                    loading = true; autoBox.Checked = true; loading = false;
+                    SetAutostart(true);
+                }
                 RepairAutostart();
                 if (fix || riotBox.Checked) EnableDiscordDns();
             }
@@ -226,6 +371,7 @@ namespace NetUnblock
             status.Text = on ? (ServiceRunning() ? "ON (background service)" : "ON") : "OFF";
             toggle.Text = on ? "STOP" : "START";
             toggle.BackColor = on ? Red : Accent;
+            PushState();
             if (tray != null)
             {
                 tray.Icon = on ? iconOn : iconOff;
@@ -284,8 +430,43 @@ namespace NetUnblock
             return Icon.FromHandle(bmp.GetHicon());
         }
 
+        void ShowGuide()
+        {
+            using (var f = new Form { Text = "Read before use", FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
+                       ShowInTaskbar = false, StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(520, 430), BackColor = Bg, ForeColor = Fg,
+                       Font = new Font("Segoe UI", 9.5f), AutoScaleDimensions = new SizeF(96f, 96f), AutoScaleMode = AutoScaleMode.Dpi })
+            {
+                var t = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Location = new Point(16, 16), Size = new Size(488, 350),
+                    BackColor = Panel, ForeColor = Fg, BorderStyle = BorderStyle.None, Text = Guide, TabStop = false };
+                var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, Location = new Point(404, 380), Size = new Size(100, 34), FlatStyle = FlatStyle.Flat, BackColor = Accent, ForeColor = Color.White };
+                ok.FlatAppearance.BorderSize = 0;
+                f.Controls.AddRange(new Control[] { t, ok });
+                f.AcceptButton = ok;
+                f.ShowDialog(this);
+            }
+        }
+
+        const string Guide =
+            "READ THIS BEFORE USE\r\n\r\n" +
+            "Which mode?\r\n" +
+            "  - Mode 5 · Fixed TTL (recommended): use it for everything - games, game launchers, Discord, Steam and websites.\r\n" +
+            "  - Something still won't connect? Stop, pick Mode 1 · Fragment, start again. Still not? Try Mode 2 · SNI split, 3 · Fake packets, then 4 · Basic.\r\n" +
+            "  - \"Test sites\" quickly checks if the current mode works.\r\n\r\n" +
+            "Games\r\n" +
+            "  - Works for game launchers, logins, updates and anti-cheat in most games.\r\n" +
+            "  - Valorant: also tick \"Valorant fix\", then restart the Riot Client.\r\n" +
+            "  - Ping or lag inside a match comes from your Wi-Fi or internet, not from NetUnblock.\r\n\r\n" +
+            "Discord\r\n" +
+            "  - Tick \"Discord fix\", then fully quit Discord (tray icon > Quit Discord) and open it again.\r\n\r\n" +
+            "Good to know\r\n" +
+            "  - The X button hides NetUnblock to the tray; it keeps working. Right-click the tray icon > Exit turns it off.\r\n" +
+            "  - Don't Exit NetUnblock during a game match, or the game will disconnect.\r\n" +
+            "  - Tick \"Run automatically when Windows starts\" so it is always on.\r\n" +
+            "  - To remove it: Settings > Apps > NetUnblock > Uninstall.";
+
         void HideToTray()
         {
+            if (web != null) web.SetActive(false);   // before Hide: a hidden parent does not pass this on to WebView2
             Hide();
             if (!trayTipShown)
             {
@@ -867,6 +1048,79 @@ namespace NetUnblock
         }
     }
 
+    // Hosts ui\index.html. Only this class touches WebView2, so the app still starts without it.
+    internal class WebUi : IDisposable
+    {
+        readonly Microsoft.Web.WebView2.WinForms.WebView2 view;
+        readonly string dir;
+        readonly Action<string> onMessage;
+        readonly Action<string> onFail;
+        bool ready, active = true;
+
+        public static bool Available(string uiDir)
+        {
+            Microsoft.Web.WebView2.Core.CoreWebView2Environment.SetLoaderDllFolderPath(uiDir);
+            return !string.IsNullOrEmpty(Microsoft.Web.WebView2.Core.CoreWebView2Environment.GetAvailableBrowserVersionString());
+        }
+
+        public WebUi(Form form, string uiDir, Action<string> message, Action<string> fail)
+        {
+            dir = uiDir; onMessage = message; onFail = fail;
+            view = new Microsoft.Web.WebView2.WinForms.WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(5, 3, 7) };
+            form.Controls.Add(view);
+            Init();
+        }
+
+        async void Init()
+        {
+            try
+            {
+                string data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NetUnblock", "WebView2");
+                var env = await Microsoft.Web.WebView2.Core.CoreWebView2Environment.CreateAsync(null, data);
+                await view.EnsureCoreWebView2Async(env);
+                var c = view.CoreWebView2;
+                var st = c.Settings;
+                st.AreDefaultContextMenusEnabled = false;
+                st.AreDevToolsEnabled = false;
+                st.IsZoomControlEnabled = false;
+                st.IsStatusBarEnabled = false;
+                st.AreBrowserAcceleratorKeysEnabled = false;
+                st.IsSwipeNavigationEnabled = false;
+                c.SetVirtualHostNameToFolderMapping("netunblock.app", dir, Microsoft.Web.WebView2.Core.CoreWebView2HostResourceAccessKind.Allow);
+                c.WebMessageReceived += (s, e) => { string m = null; try { m = e.TryGetWebMessageAsString(); } catch { } if (m != null) onMessage(m); };
+                c.NewWindowRequested += (s, e) => { e.Handled = true; };
+                c.ProcessFailed += (s, e) => { if (e.ProcessFailedKind == Microsoft.Web.WebView2.Core.CoreWebView2ProcessFailedKind.BrowserProcessExited) onFail("browser process exited"); };
+                c.Navigate("https://netunblock.app/index.html");
+                ready = true;
+            }
+            catch (Exception ex) { onFail(ex.Message); }
+        }
+
+        public void Run(string js)
+        {
+            if (!ready) return;
+            try { view.CoreWebView2.ExecuteScriptAsync(js); } catch { }
+        }
+
+        public void SetActive(bool on)
+        {
+            if (!ready || on == active) return;
+            active = on;
+            try
+            {
+                var c = view.CoreWebView2;
+                if (on) { view.Visible = true; if (c.IsSuspended) c.Resume(); }
+                else { view.Visible = false; c.TrySuspendAsync(); }
+            }
+            catch { }
+        }
+
+        public void Dispose()
+        {
+            try { if (view.Parent != null) view.Parent.Controls.Remove(view); view.Dispose(); } catch { }
+        }
+    }
+
     internal static class Util
     {
         public static void OpenUrl(string url)
@@ -954,6 +1208,12 @@ namespace NetUnblock
         static void Main()
         {
             ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; // TLS 1.2
+            // The WebView2 libraries live in ui\ next to the page.
+            AppDomain.CurrentDomain.AssemblyResolve += (s, e) =>
+            {
+                string f = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ui", new System.Reflection.AssemblyName(e.Name).Name + ".dll");
+                return File.Exists(f) ? System.Reflection.Assembly.LoadFrom(f) : null;
+            };
             bool created;
             using (var showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, "NetUnblock_Show", out created))
             {

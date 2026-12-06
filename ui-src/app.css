@@ -1,0 +1,43 @@
+  /* ===== app shell: one layout fills the window ===== */
+  html,body{margin:0;padding:0;width:370px;height:580px;overflow:hidden;background:#050307}
+  body>h1,body>.sub{display:none}
+  .grid{display:block;max-width:none}
+  .card{display:none}
+  .card.cur{display:block}
+  .card .name,.card .desc{display:none}
+  .win{border-radius:0;border:0;box-shadow:none}
+  .tb{cursor:default}
+  .tb span:first-child{pointer-events:none}
+  .tb i.th{font-size:13px}
+
+  /* theme picker + activity log: shared sheets above every layout */
+  .appsheet{position:fixed;left:0;top:30px;width:370px;height:550px;z-index:60;padding:18px 20px;display:flex;flex-direction:column;
+    background:linear-gradient(180deg,rgba(10,6,14,.72),rgba(6,3,9,.94));backdrop-filter:blur(12px);color:#fff;font-family:"Segoe UI",sans-serif;
+    transform:translateY(103%);visibility:hidden;transition:transform .55s cubic-bezier(.6,.05,.3,1),visibility 0s .55s}
+  .appsheet.open{transform:none;visibility:visible;transition:transform .55s cubic-bezier(.6,.05,.3,1)}
+  .appsheet .mh{display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:5px;text-transform:uppercase;color:var(--ac,#ffb3c8);margin-bottom:14px}
+  .appsheet .mx{font-style:normal;cursor:pointer;font-size:14px;color:rgba(255,255,255,.6);transition:color .2s,transform .3s}
+  .appsheet .mx:hover{color:#fff;transform:rotate(90deg)}
+  .tgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+  .tcard{position:relative;height:150px;border-radius:10px;overflow:hidden;cursor:pointer;border:1px solid rgba(255,255,255,.08);transition:transform .35s cubic-bezier(.4,1.6,.4,1),border-color .3s,box-shadow .3s}
+  .tcard canvas,.tcard img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  .tcard span{position:absolute;left:8px;right:8px;bottom:7px;font-size:11.5px;font-weight:600;letter-spacing:.5px;text-shadow:0 1px 6px rgba(0,0,0,1),0 0 2px #000}
+  .tcard:hover{transform:translateY(-4px);border-color:rgba(255,255,255,.3);box-shadow:0 10px 24px rgba(0,0,0,.6)}
+  .tcard.cur{border-color:var(--ac,#ffb3c8);box-shadow:0 0 0 1px var(--ac,#ffb3c8),0 0 18px color-mix(in srgb,var(--ac,#ffb3c8) 40%,transparent)}
+  .tcard.cur::after{content:"✓";position:absolute;top:6px;right:8px;font-size:13px;color:#fff;text-shadow:0 0 6px #000}
+  .tcard .sw{position:absolute;inset:0}
+  .arow{display:flex;align-items:center;justify-content:space-between;margin-top:16px;padding:12px 4px;border-top:1px solid rgba(255,255,255,.08);font-size:13.5px;cursor:pointer}
+  .arow small{display:block;font-size:10.5px;color:rgba(255,255,255,.5);margin-top:2px}
+  .sw2{width:42px;height:22px;border-radius:11px;background:#2a2430;position:relative;transition:background .3s;flex:none}
+  .sw2::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#bbb;transition:left .3s cubic-bezier(.5,1.6,.4,1),background .3s}
+  .arow.on .sw2{background:color-mix(in srgb,var(--ac,#ffb3c8) 60%,#000)}
+  .arow.on .sw2::after{left:23px;background:#fff}
+  .alink{margin-top:auto;display:flex;justify-content:space-between;font-size:11px;letter-spacing:2px;color:rgba(255,255,255,.55)}
+  .alink span{cursor:pointer;transition:color .2s}
+  .alink span:hover{color:#fff}
+  #logs .lines{flex:1;overflow-y:auto;font-family:Consolas,monospace;font-size:11px;line-height:1.55;color:rgba(255,255,255,.8);white-space:pre-wrap;padding-right:6px}
+  #logs .lines div{border-bottom:1px solid rgba(255,255,255,.04);padding:3px 0}
+  #logs .lines::-webkit-scrollbar{width:6px}
+  #logs .lines::-webkit-scrollbar-thumb{background:rgba(255,255,255,.15);border-radius:3px}
+  #logs .lbtn{margin-top:12px;align-self:flex-start;padding:8px 16px;border-radius:8px;border:1px solid color-mix(in srgb,var(--ac,#ffb3c8) 60%,transparent);color:#fff;cursor:pointer;font-size:12px;letter-spacing:2px;transition:background .3s}
+  #logs .lbtn:hover{background:color-mix(in srgb,var(--ac,#ffb3c8) 20%,transparent)}
