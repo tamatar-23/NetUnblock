@@ -19,8 +19,8 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyCompany("NetUnblock")]
 [assembly: System.Reflection.AssemblyCopyright("Copyright (c) NetUnblock contributors, MIT License")]
 [assembly: System.Reflection.AssemblyDescription("One-click DPI bypass for Windows")]
-[assembly: System.Reflection.AssemblyVersion("1.4.1.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.2.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.2.0")]
 
 namespace NetUnblock
 {
@@ -46,14 +46,16 @@ namespace NetUnblock
         };
 
         static readonly Mode[] Modes = {
-            new Mode("Mode 1 - Fragment + reverse (recommended)", "-5 -e1 --native-frag --reverse-frag --port 5223"),
+            new Mode("Mode 1 - Fragment + reverse", "-5 -e1 --native-frag --reverse-frag --port 5223"),
             new Mode("Mode 2 - Fragment by SNI", "-9 --frag-by-sni --port 5223"),
             new Mode("Mode 3 - Fake packets", "-9 --fake-gen=5 --fake-from-hex=160301 --port 5223"),
             new Mode("Mode 4 - Basic", "-9 --port 5223"),
-            // Same as Mode 1 but decoy packets use a fixed TTL. Needed on networks where the filter in
-            // front of Riot Vanguard's server (ap2.vg.ac.pvp.net) ignores Mode 1 -> Valorant VAN 68.
-            new Mode("Mode 5 - Fixed TTL (use if Valorant shows VAN 68)", "-5 --set-ttl 4 -e1 --native-frag --reverse-frag --port 5223"),
+            // Same as Mode 1 but decoy packets use a fixed TTL. Some filters (Riot Vanguard, HoYoverse
+            // launcher and logins) ignore Mode 1 and only let this through. Default for new installs.
+            new Mode("Mode 5 - Fixed TTL (recommended: Valorant, HoYoverse games)", "-5 --set-ttl 4 -e1 --native-frag --reverse-frag --port 5223"),
         };
+
+        const int DefaultMode = 4;   // Mode 5 (index kept stable: settings store the index)
 
         [DllImport("dnsapi.dll")] static extern uint DnsFlushResolverCache();
 
@@ -177,7 +179,7 @@ namespace NetUnblock
         {
             LoadSettings();
             int idx;
-            if (!int.TryParse(Setting("mode"), out idx) || idx < 0 || idx >= Modes.Length) idx = 0;
+            if (!int.TryParse(Setting("mode"), out idx) || idx < 0 || idx >= Modes.Length) idx = DefaultMode;
             modeBox.SelectedIndex = idx;
             autoBox.Checked = ServiceExists();
             bool fix = Setting("discordfix") == "1" || (Setting("discordfix") == "" && HostsHasBlock());
@@ -619,7 +621,7 @@ namespace NetUnblock
             Log("Testing...");
             var t = new Thread(() =>
             {
-                string[] urls = { "https://www.reddit.com/", "https://store.steampowered.com/", "https://discord.com/", "https://www.google.com/" };
+                string[] urls = { "https://www.reddit.com/", "https://store.steampowered.com/", "https://discord.com/", "https://sg-hyp-api.hoyoverse.com/", "https://www.google.com/" };
                 foreach (var u in urls)
                 {
                     var sw = Stopwatch.StartNew();

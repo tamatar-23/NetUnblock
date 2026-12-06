@@ -1,7 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-if not defined VERSION set VERSION=1.4.1
+if not defined VERSION set VERSION=1.4.2
 set GDPI_VER=0.2.3rc3
 set GDPI_ZIP=goodbyedpi-0.2.3rc3-2
 set SYS=%WINDIR%\System32

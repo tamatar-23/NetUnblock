@@ -11,8 +11,8 @@ A one-click Windows app for getting past **DPI website blocking** on networks th
 ## How to use
 1. Download **NetUnblock.zip** and extract it to a permanent folder, for example `C:\NetUnblock`. Don't run it from inside the zip or from Downloads; auto-start remembers the folder it was started from.
 2. Run **NetUnblock.exe** and click **Yes** on the admin prompt.
-3. Pick a **Mode** (start with **Mode 1**) and click **START**.
-4. Open a blocked site. If it still doesn't load, click **STOP**, choose the next Mode and **START** again.
+3. Keep the default **Mode 5** and click **START**.
+4. Open a blocked site. If it still doesn't load, click **STOP**, try another Mode (start with Mode 1) and **START** again.
 5. Tick the extras you need:
    - **Run automatically when Windows starts**: keeps the bypass on after every restart.
    - **Discord fix**: Discord text, updates and voice. Fully quit Discord (tray icon > Quit Discord) and reopen it.
@@ -22,18 +22,21 @@ A one-click Windows app for getting past **DPI website blocking** on networks th
 ### Which mode?
 | Mode | Use it when |
 |---|---|
-| Mode 1 - Fragment + reverse | Default. Works on most networks. |
+| Mode 1 - Fragment + reverse | Try this first if Mode 5 doesn't open a site. |
 | Mode 2 - Fragment by SNI | Mode 1 doesn't open a site. |
 | Mode 3 - Fake packets | Modes 1 and 2 fail. |
 | Mode 4 - Basic | Lightest; for networks with simple blocking. |
-| Mode 5 - Fixed TTL | Valorant shows **VAN 68**, or Vanguard can't connect. Safe to keep on all the time. |
+| Mode 5 - Fixed TTL | **Default.** Gets the most through, including Valorant's Vanguard (VAN 68) and HoYoverse games. |
 
 ### Valorant
-1. Tick **Valorant fix**, select **Mode 5** and click **START**.
+1. Tick **Valorant fix**, keep **Mode 5** and click **START**.
 2. Exit the Riot Client from its tray icon, then open Valorant again.
 3. Don't **Exit** NetUnblock during a match. It switches DNS back and the game disconnects.
 
-NetUnblock only affects logins, updates, chat and Vanguard. In-match traffic doesn't pass through it, so high ping or jitter in a match comes from the network itself (weak Wi-Fi, a busy shared network). A cable, 5 GHz Wi-Fi or Valorant's *Network Buffering: Moderate* setting helps there.
+NetUnblock only affects logins, updates, chat and Vanguard. In-match traffic doesn't pass through it, so high ping or jitter in a match (in any game) comes from the network itself (weak Wi-Fi, a busy shared network). A cable, 5 GHz Wi-Fi or Valorant's *Network Buffering: Moderate* setting helps there.
+
+### HoYoverse games (Genshin Impact, Honkai: Star Rail, Zenless Zone Zero)
+Use **Mode 5** and click **START**, then open the HoYoPlay launcher. This covers the launcher, game downloads, HoYoverse account login and HoYoLAB. No extra checkbox is needed.
 
 ### Troubleshooting
 - **"Windows protected your PC"**: the app isn't code-signed. Click *More info > Run anyway*. If Smart App Control blocks it, it has to be turned off in Windows Security > App & browser control.
