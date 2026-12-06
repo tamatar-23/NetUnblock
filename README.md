@@ -17,7 +17,7 @@ A one-click Windows app for getting past **DPI website blocking** on networks th
    - **Run automatically when Windows starts**: keeps the bypass on after every restart.
    - **Discord fix**: Discord text, updates and voice. Fully quit Discord (tray icon > Quit Discord) and reopen it.
    - **Valorant fix**: Riot Client, Valorant patching and the friends list. Exit the Riot Client from its tray icon and reopen it.
-6. Click the window's **X** to hide it in the tray; the bypass keeps running. Right-click the tray icon > **Exit** turns everything off.
+6. Click the window's **X** to hide it in the tray (minimize keeps it on the taskbar); the bypass keeps running. Right-click the tray icon > **Exit** turns everything off. If the icon is under the **^** arrow, drag it onto the taskbar.
 
 ### Which mode?
 | Mode | Use it when |

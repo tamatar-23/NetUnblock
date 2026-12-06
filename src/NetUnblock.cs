@@ -19,8 +19,8 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyCompany("NetUnblock")]
 [assembly: System.Reflection.AssemblyCopyright("Copyright (c) NetUnblock contributors, MIT License")]
 [assembly: System.Reflection.AssemblyDescription("One-click DPI bypass for Windows")]
-[assembly: System.Reflection.AssemblyVersion("1.4.2.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.2.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.3.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.3.0")]
 
 namespace NetUnblock
 {
@@ -58,6 +58,8 @@ namespace NetUnblock
         const int DefaultMode = 4;   // Mode 5 (index kept stable: settings store the index)
 
         [DllImport("dnsapi.dll")] static extern uint DnsFlushResolverCache();
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterWindowMessage(string msg);
+        [DllImport("user32.dll")] static extern bool ChangeWindowMessageFilter(uint msg, uint flag);
 
         readonly string appDir = AppDomain.CurrentDomain.BaseDirectory;
         readonly string sysDir = Environment.SystemDirectory;
@@ -140,7 +142,6 @@ namespace NetUnblock
             SetupTray();
             LoadState();
             FormClosing += OnClosing;
-            Resize += delegate { if (WindowState == FormWindowState.Minimized) HideToTray(); };
         }
 
         void Log(string s)
@@ -250,8 +251,24 @@ namespace NetUnblock
             menu.Items.Add("Exit", null, delegate { ExitApp(); });
             menu.Items[0].Font = new Font(menu.Font, FontStyle.Bold);
 
+            // We run as admin, so Windows drops Explorer's "TaskbarCreated" broadcast unless we allow it.
+            // Without it the icon is lost when the app starts before the taskbar (login) or Explorer restarts.
+            try { ChangeWindowMessageFilter(RegisterWindowMessage("TaskbarCreated"), 1 /* MSGFLT_ADD */); } catch { }
+
             tray = new NotifyIcon { Icon = iconOff, Text = "NetUnblock", ContextMenuStrip = menu, Visible = true };
             tray.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) ShowFromTray(); };
+
+            // At login the taskbar may not be ready yet: add the icon again a few times during the first minute.
+            int ticks = 0;
+            var retray = new System.Windows.Forms.Timer { Interval = 5000 };
+            retray.Tick += delegate
+            {
+                ticks++;
+                if (tray == null || exiting) { retray.Stop(); return; }
+                if (ticks == 1 || ticks == 3 || ticks == 6 || ticks == 12) { tray.Visible = false; tray.Visible = true; }
+                if (ticks >= 12) retray.Stop();
+            };
+            retray.Start();
         }
 
         static Icon DotIcon(Icon baseIcon, Color c)
@@ -385,8 +402,7 @@ namespace NetUnblock
                 Sc("description " + ServiceName + " \"DPI bypass started by NetUnblock\"");
                 Sc("start " + ServiceName);
                 // Also open the app (hidden in the tray) at login, for the Discord voice DNS.
-                Run(Path.Combine(sysDir, "schtasks.exe"), "/Create /F /TN \"NetUnblock\" /SC ONLOGON /RL HIGHEST /TR \"\\\"" +
-                    Application.ExecutablePath + "\\\" --tray\"");
+                CreateLoginTask();
                 Log("Auto-start ON (bypass runs at boot; app opens in the tray at login).");
             }
             else
@@ -401,6 +417,47 @@ namespace NetUnblock
         }
 
         void Sc(string args) { Run(Path.Combine(sysDir, "sc.exe"), args); }
+
+        // schtasks /SC ONLOGON defaults to "don't start on battery, stop on battery, kill after 72 h",
+        // so on a laptop the app never opened at login. Create the task from XML with sane settings.
+        void CreateLoginTask()
+        {
+            string user = System.Security.Principal.WindowsIdentity.GetCurrent().Name;
+            string xml =
+                "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n" +
+                "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">" +
+                "<RegistrationInfo><Description>Opens NetUnblock in the tray at login.</Description></RegistrationInfo>" +
+                "<Triggers><LogonTrigger><Enabled>true</Enabled><UserId>" + System.Security.SecurityElement.Escape(user) + "</UserId></LogonTrigger></Triggers>" +
+                "<Principals><Principal id=\"Author\"><UserId>" + System.Security.SecurityElement.Escape(user) + "</UserId>" +
+                "<LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>" +
+                "<Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>" +
+                "<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>" +
+                "<StartWhenAvailable>true</StartWhenAvailable><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>5</Priority></Settings>" +
+                "<Actions Context=\"Author\"><Exec><Command>" + System.Security.SecurityElement.Escape(Application.ExecutablePath) + "</Command>" +
+                "<Arguments>--tray</Arguments></Exec></Actions></Task>";
+            string tmp = Path.Combine(Path.GetTempPath(), "netunblock-task.xml");
+            try
+            {
+                File.WriteAllText(tmp, xml, Encoding.Unicode);
+                if (Run(Path.Combine(sysDir, "schtasks.exe"), "/Create /F /TN \"NetUnblock\" /XML \"" + tmp + "\"") != 0)
+                    Log("Could not create the login task.");
+            }
+            finally { try { File.Delete(tmp); } catch { } }
+        }
+
+        string RunOut(string exe, string args)
+        {
+            try
+            {
+                var p = Process.Start(new ProcessStartInfo(exe, args)
+                { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true });
+                string o = p.StandardOutput.ReadToEnd();
+                p.StandardError.ReadToEnd();
+                p.WaitForExit(10000);
+                return p.ExitCode == 0 ? o : "";
+            }
+            catch { return ""; }
+        }
 
         int Run(string exe, string args)
         {
@@ -428,9 +485,12 @@ namespace NetUnblock
             }
             catch { }
             bool serviceOk = image.IndexOf(GdpiExe, StringComparison.OrdinalIgnoreCase) >= 0 && image.EndsWith(Current.Args);
-            bool taskOk = Run(Path.Combine(sysDir, "schtasks.exe"), "/Query /TN \"NetUnblock\"") == 0;
+            string task = RunOut(Path.Combine(sysDir, "schtasks.exe"), "/Query /XML /TN \"NetUnblock\"");
+            bool taskOk = task.IndexOf(Application.ExecutablePath, StringComparison.OrdinalIgnoreCase) >= 0 &&
+                          task.Contains("<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>");
             if (serviceOk && taskOk) return;
-            Log(serviceOk ? "Login task was missing; re-creating it." : "Auto-start pointed to an old folder; fixing it for this folder.");
+            if (serviceOk) { Log("Fixing the login task (it did not run on battery or pointed to another folder)."); CreateLoginTask(); return; }
+            Log("Auto-start pointed to an old folder; fixing it for this folder.");
             SetAutostart(true);   // stops/deletes the old service, creates service + login task for this folder
         }
 
