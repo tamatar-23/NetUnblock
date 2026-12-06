@@ -26,7 +26,7 @@ A one-click Windows app for getting past **DPI website blocking** on networks th
 | Mode 2 - Fragment by SNI | Mode 1 doesn't open a site. |
 | Mode 3 - Fake packets | Modes 1 and 2 fail. |
 | Mode 4 - Basic | Lightest; for networks with simple blocking. |
-| Mode 5 - Fixed TTL | **Default.** Gets the most through, including Valorant's Vanguard (VAN 68) and HoYoverse games. |
+| Mode 5 - Fixed TTL | **Default. Use it for most games and apps**: game launchers, logins, updates, anti-cheat and stores. Tested working for Valorant, HoYoverse games, Steam, Discord and Reddit. |
 
 ### Valorant
 1. Tick **Valorant fix**, keep **Mode 5** and click **START**.
@@ -35,8 +35,12 @@ A one-click Windows app for getting past **DPI website blocking** on networks th
 
 NetUnblock only affects logins, updates, chat and Vanguard. In-match traffic doesn't pass through it, so high ping or jitter in a match (in any game) comes from the network itself (weak Wi-Fi, a busy shared network). A cable, 5 GHz Wi-Fi or Valorant's *Network Buffering: Moderate* setting helps there.
 
-### HoYoverse games (Genshin Impact, Honkai: Star Rail, Zenless Zone Zero)
-Use **Mode 5** and click **START**, then open the HoYoPlay launcher. This covers the launcher, game downloads, HoYoverse account login and HoYoLAB. No extra checkbox is needed.
+### Games (any game, not just Valorant)
+Mode 5 is the general setting for games. Keep **Mode 5** on, click **START**, then open the game's launcher. It gets the launcher, login, downloads, updates and anti-cheat through.
+- **HoYoverse games** (Genshin Impact, Honkai: Star Rail, Zenless Zone Zero): works on Mode 5 with no extra checkbox.
+- **Valorant**: also tick **Valorant fix** (see above).
+- **A game that still won't log in or update on Mode 5**: STOP, try Mode 1, then Modes 2 to 4, and START again. Use **Test sites** to check each one.
+- Ping and lag inside a match aren't affected by any Mode; that traffic doesn't pass through NetUnblock.
 
 ### Troubleshooting
 - **"Windows protected your PC"**: the app isn't code-signed. Click *More info > Run anyway*. If Smart App Control blocks it, it has to be turned off in Windows Security > App & browser control.

@@ -19,8 +19,8 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyCompany("NetUnblock")]
 [assembly: System.Reflection.AssemblyCopyright("Copyright (c) NetUnblock contributors, MIT License")]
 [assembly: System.Reflection.AssemblyDescription("One-click DPI bypass for Windows")]
-[assembly: System.Reflection.AssemblyVersion("1.4.3.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.4.3.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.4.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.4.4.0")]
 
 namespace NetUnblock
 {
@@ -52,7 +52,7 @@ namespace NetUnblock
             new Mode("Mode 4 - Basic", "-9 --port 5223"),
             // Same as Mode 1 but decoy packets use a fixed TTL. Some filters (Riot Vanguard, HoYoverse
             // launcher and logins) ignore Mode 1 and only let this through. Default for new installs.
-            new Mode("Mode 5 - Fixed TTL (recommended: Valorant, HoYoverse games)", "-5 --set-ttl 4 -e1 --native-frag --reverse-frag --port 5223"),
+            new Mode("Mode 5 - Fixed TTL (recommended: most games and apps)", "-5 --set-ttl 4 -e1 --native-frag --reverse-frag --port 5223"),
         };
 
         const int DefaultMode = 4;   // Mode 5 (index kept stable: settings store the index)
