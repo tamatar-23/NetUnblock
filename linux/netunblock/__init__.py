@@ -36,11 +36,12 @@ def find_engine():
 
 
 def find_ui_html():
-    """Locate the shared animated index.html UI file."""
+    """Locate the Linux Light/Dark index.html UI file."""
     candidates = [
         os.path.join(find_app_root(), "ui", "index.html"),
-        os.path.join(_REPO_ROOT, "src", "ui", "index.html"),
+        os.path.join(_LINUX_DIR, "ui", "index.html"),
         "/opt/netunblock/ui/index.html",
+        os.path.join(_REPO_ROOT, "src", "ui", "index.html"),
     ]
     for path in candidates:
         if os.path.isfile(path):

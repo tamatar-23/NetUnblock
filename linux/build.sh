@@ -36,28 +36,23 @@ PAYLOAD="$DIST_DIR/linux/NetUnblock"
 
 echo "Building NetUnblock ${VERSION} for Linux (${ARCH})..."
 
-# 1. Ensure shared UI is built
-if [[ ! -f src/ui/index.html ]] || [[ ui-src/app.js -nt src/ui/index.html ]] || [[ ui-src/scene.js -nt src/ui/index.html ]]; then
-    python3 ui-src/build_ui.py
-fi
-
-# 2. Ensure SVG icons are generated
+# 1. Ensure SVG icons are generated
 if [[ ! -f linux/assets/netunblock.svg ]]; then
     python3 linux/assets/make_icons.py
 fi
 
-# 3. Stage portable bundle
+# 2. Stage portable bundle
 rm -rf "$PAYLOAD"
 mkdir -p "$PAYLOAD/bin" "$PAYLOAD/lib" "$PAYLOAD/ui" "$PAYLOAD/assets" "$PAYLOAD/packaging" "$PAYLOAD/licenses"
 
-# 4. Build / fetch nu-engine
+# 3. Build / fetch nu-engine
 bash linux/engine/build.sh "$VERSION" "$PAYLOAD/bin" "$ENGINE_MODE"
 
-# 5. Copy Python package, UI, assets, licenses, and installers
+# 4. Copy Python package, UI, assets, licenses, and installers
 cp -a linux/netunblock "$PAYLOAD/lib/"
 find "$PAYLOAD/lib/netunblock" -name '__pycache__' -exec rm -rf {} +
 
-cp src/ui/index.html "$PAYLOAD/ui/index.html"
+cp linux/ui/index.html "$PAYLOAD/ui/index.html"
 cp linux/assets/*.svg "$PAYLOAD/assets/"
 cp src/donate.txt "$PAYLOAD/assets/donate.txt"
 cp src/upi_qr.png "$PAYLOAD/assets/upi_qr.png"

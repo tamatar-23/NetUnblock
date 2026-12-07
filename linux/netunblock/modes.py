@@ -83,7 +83,7 @@ MODES: Tuple[Mode, ...] = (
             "--hostnospace",
             "--dpi-desync=fake,multisplit",
             "--dpi-desync-split-pos=sniext+1,midsld",
-            "--dpi-desync-fooling=badsum,badseq",
+            "--dpi-desync-fooling=badseq",
         ),
     ),
     Mode(
@@ -97,7 +97,7 @@ MODES: Tuple[Mode, ...] = (
             "--dpi-desync-split-pos=2",
             "--dpi-desync-repeats=5",
             "--dpi-desync-fake-tls=0x160301",
-            "--dpi-desync-fooling=badsum,badseq",
+            "--dpi-desync-fooling=badseq",
         ),
     ),
     Mode(
@@ -109,7 +109,7 @@ MODES: Tuple[Mode, ...] = (
             "--hostnospace",
             "--dpi-desync=fake,multisplit",
             "--dpi-desync-split-pos=2",
-            "--dpi-desync-fooling=badsum,badseq",
+            "--dpi-desync-fooling=badseq",
         ),
     ),
     Mode(
@@ -141,6 +141,8 @@ def build_engine_cmd(engine_path: str, mode_idx: int) -> List[str]:
         engine_path,
         f"--qnum={QUEUE_NUM}",
         f"--dpi-desync-fwmark=0x{FWMARK:x}",
+        "--bind-fix4",
+        "--bind-fix6",
         f"--filter-tcp={ports}",
         *mode.args,
     ]

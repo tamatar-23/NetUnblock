@@ -8,6 +8,7 @@ from .modes import FWMARK, QUEUE_NUM, TCP_PORTS
 NFT_TABLE = "netunblock"
 IPT_OUT_CHAIN = "NETUNBLOCK_OUT"
 IPT_IN_CHAIN = "NETUNBLOCK_IN"
+IPT_RAW_CHAIN = "NETUNBLOCK_RAW"
 
 
 def render_nft_ruleset(
@@ -16,26 +17,34 @@ def render_nft_ruleset(
     ports: Tuple[int, ...] = TCP_PORTS,
     include_synack: bool = True,
 ) -> str:
-    """Render an atomic inet nftables ruleset with bypass so traffic never drops."""
+    """Render an atomic inet nftables ruleset matching zapret's conntrack-safe hooks."""
     port_set = ", ".join(str(p) for p in ports)
     lines = [
         f"table inet {NFT_TABLE} {{",
-        "    chain output {",
-        "        type filter hook output priority mangle; policy accept;",
+        "    chain predefrag {",
+        "        type filter hook output priority -401; policy accept;",
+        f"        meta mark & 0x{fwmark:x} != 0 notrack",
+        "    }",
+        "    chain postrouting {",
+        "        type filter hook postrouting priority 99; policy accept;",
         '        oifname "lo" return',
         f"        meta mark & 0x{fwmark:x} != 0 return",
-        f"        tcp dport {{ {port_set} }} ct original packets 1-6 queue num {queue_num} bypass",
+        f"        tcp dport {{ {port_set} }} ct original packets 1-9 queue num {queue_num} bypass",
         "    }",
+        "    chain prerouting {",
+        "        type filter hook prerouting priority -99; policy accept;",
+        '        iifname "lo" return',
+        "        icmp type time-exceeded ct state invalid drop",
+        "        icmpv6 type time-exceeded ct state invalid drop",
     ]
     if include_synack:
-        lines.extend([
-            "    chain input {",
-            "        type filter hook input priority filter; policy accept;",
-            '        iifname "lo" return',
-            f"        tcp sport {{ {port_set} }} tcp flags & (syn|ack) == (syn|ack) ct reply packets 1-3 queue num {queue_num} bypass",
-            "    }",
-        ])
-    lines.append("}")
+        lines.append(
+            f"        tcp sport {{ {port_set} }} tcp flags & (syn|ack) == (syn|ack) ct reply packets 1-3 queue num {queue_num} bypass"
+        )
+    lines.extend([
+        "    }",
+        "}",
+    ])
     return "\n".join(lines) + "\n"
 
 
@@ -46,9 +55,13 @@ def render_iptables_commands(
     ports: Tuple[int, ...] = TCP_PORTS,
     include_synack: bool = True,
 ) -> List[List[str]]:
-    """Build iptables/ip6tables command list for NFQUEUE diversion."""
+    """Build iptables/ip6tables command list for conntrack-safe NFQUEUE diversion."""
     port_csv = ",".join(str(p) for p in ports)
     cmds: List[List[str]] = [
+        [tool, "-t", "raw", "-N", IPT_RAW_CHAIN],
+        [tool, "-t", "raw", "-F", IPT_RAW_CHAIN],
+        [tool, "-t", "raw", "-A", IPT_RAW_CHAIN, "-m", "mark", "--mark", f"0x{fwmark:x}/0x{fwmark:x}", "-j", "NOTRACK"],
+        [tool, "-t", "raw", "-I", "OUTPUT", "1", "-j", IPT_RAW_CHAIN],
         [tool, "-t", "mangle", "-N", IPT_OUT_CHAIN],
         [tool, "-t", "mangle", "-F", IPT_OUT_CHAIN],
         [tool, "-t", "mangle", "-A", IPT_OUT_CHAIN, "-o", "lo", "-j", "RETURN"],
@@ -56,10 +69,10 @@ def render_iptables_commands(
         [
             tool, "-t", "mangle", "-A", IPT_OUT_CHAIN,
             "-p", "tcp", "-m", "multiport", "--dports", port_csv,
-            "-m", "connbytes", "--connbytes", "1:6", "--connbytes-mode", "packets", "--connbytes-dir", "original",
+            "-m", "connbytes", "--connbytes", "1:9", "--connbytes-mode", "packets", "--connbytes-dir", "original",
             "-j", "NFQUEUE", "--queue-num", str(queue_num), "--queue-bypass",
         ],
-        [tool, "-t", "mangle", "-I", "OUTPUT", "1", "-j", IPT_OUT_CHAIN],
+        [tool, "-t", "mangle", "-I", "POSTROUTING", "1", "-j", IPT_OUT_CHAIN],
     ]
     if include_synack:
         cmds.extend([
@@ -73,7 +86,7 @@ def render_iptables_commands(
                 "-m", "connbytes", "--connbytes", "1:3", "--connbytes-mode", "packets", "--connbytes-dir", "reply",
                 "-j", "NFQUEUE", "--queue-num", str(queue_num), "--queue-bypass",
             ],
-            [tool, "-t", "mangle", "-I", "INPUT", "1", "-j", IPT_IN_CHAIN],
+            [tool, "-t", "mangle", "-I", "PREROUTING", "1", "-j", IPT_IN_CHAIN],
         ])
     return cmds
 
@@ -117,7 +130,6 @@ class FirewallManager:
             tools.append("ip6tables")
         for tool in tools:
             for cmd in render_iptables_commands(tool, include_synack=include_synack):
-                # Chain creation (-N) may fail if stale chain exists; flush handles it.
                 res = subprocess.run(cmd, text=True, capture_output=True, check=False)
                 if res.returncode != 0 and "-N" not in cmd:
                     self._teardown_iptables(tool)
@@ -140,14 +152,22 @@ class FirewallManager:
 
     @staticmethod
     def _teardown_iptables(tool: str) -> None:
-        for parent, chain in (("OUTPUT", IPT_OUT_CHAIN), ("INPUT", IPT_IN_CHAIN)):
+        cleanup_specs = (
+            ("raw", "OUTPUT", IPT_RAW_CHAIN),
+            ("mangle", "POSTROUTING", IPT_OUT_CHAIN),
+            ("mangle", "OUTPUT", IPT_OUT_CHAIN),
+            ("mangle", "PREROUTING", IPT_IN_CHAIN),
+            ("mangle", "INPUT", IPT_IN_CHAIN),
+        )
+        for table, parent, chain in cleanup_specs:
             while True:
                 r = subprocess.run(
-                    [tool, "-t", "mangle", "-D", parent, "-j", chain],
+                    [tool, "-t", table, "-D", parent, "-j", chain],
                     capture_output=True,
                     check=False,
                 )
                 if r.returncode != 0:
                     break
-            subprocess.run([tool, "-t", "mangle", "-F", chain], capture_output=True, check=False)
-            subprocess.run([tool, "-t", "mangle", "-X", chain], capture_output=True, check=False)
+        for table, chain in (("raw", IPT_RAW_CHAIN), ("mangle", IPT_OUT_CHAIN), ("mangle", IPT_IN_CHAIN)):
+            subprocess.run([tool, "-t", table, "-F", chain], capture_output=True, check=False)
+            subprocess.run([tool, "-t", table, "-X", chain], capture_output=True, check=False)

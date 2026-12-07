@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NetUnblock</title>
+<style>
+  :root, [data-theme="dark"] {
+    --bg: #13151a;
+    --surface: #1c1f27;
+    --surface-2: #242833;
+    --border: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.14);
+    --fg: #e8eaef;
+    --muted: #939bb0;
+    --accent: #5865f2;
+    --accent-hover: #4956e8;
+    --on: #2ecc71;
+    --on-bg: rgba(46, 204, 113, 0.14);
+    --off: #e74c3c;
+    --off-bg: rgba(231, 76, 60, 0.14);
+    --danger: #d94436;
+    --danger-hover: #c5392c;
+    --log-bg: #101217;
+    --switch-bg: #353b4a;
+    --switch-knob: #ffffff;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  }
+
+  [data-theme="light"] {
+    --bg: #f3f5f8;
+    --surface: #ffffff;
+    --surface-2: #eef1f6;
+    --border: rgba(15, 23, 42, 0.09);
+    --border-strong: rgba(15, 23, 42, 0.16);
+    --fg: #141821;
+    --muted: #5a6478;
+    --accent: #4c5be5;
+    --accent-hover: #3e4dd8;
+    --on: #199e52;
+    --on-bg: rgba(25, 158, 82, 0.12);
+    --off: #d63b2f;
+    --off-bg: rgba(214, 59, 47, 0.11);
+    --danger: #d63b2f;
+    --danger-hover: #bd3025;
+    --log-bg: #f8f9fb;
+    --switch-bg: #cbd2de;
+    --switch-knob: #ffffff;
+    --shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  }
+
+  * { box-sizing: border-box; user-select: none; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: system-ui, -apple-system, "Cantarell", "Inter", "Segoe UI", sans-serif;
+    font-size: 14px;
+    line-height: 1.4;
+    overflow: hidden;
+  }
+
+  .app {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    padding: 18px 20px 16px;
+    gap: 14px;
+  }
+
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .brand h1 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+  .brand p {
+    margin: 2px 0 0;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    background: var(--off-bg);
+    color: var(--off);
+  }
+  .pill.on {
+    background: var(--on-bg);
+    color: var(--on);
+  }
+  .pill .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  .theme-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 11px;
+    border-radius: 8px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--fg);
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    box-shadow: var(--shadow);
+  }
+  .theme-btn:hover { background: var(--surface-2); }
+
+  .primary-btn {
+    width: 100%;
+    padding: 15px 18px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--accent);
+    color: #ffffff;
+    font-size: 15.5px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    transition: background 0.15s ease, transform 0.08s ease;
+    box-shadow: var(--shadow);
+  }
+  .primary-btn:hover { background: var(--accent-hover); }
+  .primary-btn:active { transform: scale(0.99); }
+  .primary-btn.on { background: var(--danger); }
+  .primary-btn.on:hover { background: var(--danger-hover); }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+    box-shadow: var(--shadow);
+  }
+
+  .field-label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+
+  select.mode-select {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-2);
+    color: var(--fg);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    outline: none;
+  }
+  select.mode-select:focus {
+    border-color: var(--accent);
+  }
+  .mode-hint {
+    margin: 8px 0 0;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+
+  .opt-list {
+    display: flex;
+    flex-direction: column;
+  }
+  .opt-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+  }
+  .opt-row:first-child { padding-top: 2px; }
+  .opt-row:last-child { padding-bottom: 2px; border-bottom: 0; }
+  .opt-text strong {
+    display: block;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .opt-text small {
+    display: block;
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 1px;
+  }
+
+  .switch {
+    position: relative;
+    width: 44px;
+    height: 24px;
+    border-radius: 999px;
+    background: var(--switch-bg);
+    flex: none;
+    transition: background 0.18s ease;
+  }
+  .switch::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--switch-knob);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+    transition: transform 0.18s ease;
+  }
+  .opt-row.on .switch { background: var(--accent); }
+  .opt-row.on .switch::after { transform: translateX(20px); }
+
+  .actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 8px;
+  }
+  .sec-btn {
+    padding: 9px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--fg);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    box-shadow: var(--shadow);
+  }
+  .sec-btn:hover { background: var(--surface-2); }
+
+  .log-card {
+    flex: 1;
+    min-height: 110px;
+    display: flex;
+    flex-direction: column;
+    padding: 10px 12px;
+  }
+  .log-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+  }
+  .log-head .field-label { margin: 0; }
+  .log-clear {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    cursor: pointer;
+    padding: 2px 4px;
+  }
+  .log-clear:hover { color: var(--fg); }
+
+  .log-box {
+    flex: 1;
+    overflow-y: auto;
+    background: var(--log-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-family: "JetBrains Mono", "Fira Code", "Adwaita Mono", ui-monospace, monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    user-select: text;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .log-box div {
+    padding: 1px 0;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="header">
+    <div class="brand">
+      <h1>NetUnblock</h1>
+      <p>Bypass DPI blocking · No VPN, no lag</p>
+    </div>
+    <div class="header-right">
+      <div class="pill" id="statusPill"><span class="dot"></span><span id="statusText">OFF</span></div>
+      <button class="theme-btn" id="themeBtn" type="button" title="Toggle light/dark mode">☀ Light</button>
+    </div>
+  </header>
+
+  <button class="primary-btn" id="toggleBtn" type="button">Start NetUnblock</button>
+
+  <section class="card">
+    <label class="field-label" for="modeSelect">Bypass Mode</label>
+    <select class="mode-select" id="modeSelect">
+      <option value="1">Mode 1 · Fragment</option>
+      <option value="2">Mode 2 · SNI split</option>
+      <option value="3">Mode 3 · Fake packets</option>
+      <option value="4">Mode 4 · Basic</option>
+      <option value="5" selected>Mode 5 · Fixed TTL (recommended)</option>
+    </select>
+    <p class="mode-hint" id="modeHint">Default. Works for most games, apps, launchers, and websites.</p>
+  </section>
+
+  <section class="card opt-list">
+    <div class="opt-row" data-opt="auto" role="switch" aria-checked="false" tabindex="0">
+      <div class="opt-text">
+        <strong>Start with Linux</strong>
+        <small>Keep the bypass service enabled after restart</small>
+      </div>
+      <div class="switch"></div>
+    </div>
+    <div class="opt-row" data-opt="discord" role="switch" aria-checked="false" tabindex="0">
+      <div class="opt-text">
+        <strong>Discord fix</strong>
+        <small>Discord chat, updates, and voice calls</small>
+      </div>
+      <div class="switch"></div>
+    </div>
+    <div class="opt-row" data-opt="riot" role="switch" aria-checked="false" tabindex="0">
+      <div class="opt-text">
+        <strong>Riot CDN fix</strong>
+        <small>Redirect blocked Riot CDN downloads</small>
+      </div>
+      <div class="switch"></div>
+    </div>
+  </section>
+
+  <div class="actions">
+    <button class="sec-btn" id="testBtn" type="button">Test sites</button>
+    <button class="sec-btn" id="guideBtn" type="button">Read before use</button>
+    <button class="sec-btn" id="supportBtn" type="button">Support</button>
+  </div>
+
+  <section class="card log-card">
+    <div class="log-head">
+      <span class="field-label">Activity</span>
+      <button class="log-clear" id="clearLogBtn" type="button">Clear</button>
+    </div>
+    <div class="log-box" id="logBox"></div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const HOST =
+    (window.chrome && window.chrome.webview) ||
+    (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.netunblock);
+  const post = (m) => { if (HOST) HOST.postMessage(m); };
+
+  const MODE_HINTS = {
+    1: "Try this first if Mode 5 doesn't open a site (auto-TTL + fragment).",
+    2: "Splits TLS ClientHello across the SNI hostname.",
+    3: "Sends 5 fake TLS packets with badseq fooling.",
+    4: "Lightest preset for networks with simple DPI filtering.",
+    5: "Default. Works for most games, apps, launchers, and websites.",
+  };
+
+  let S = { on: false, mode: 5, auto: false, discord: false, riot: false, theme: "dark" };
+
+  const statusPill = document.getElementById("statusPill");
+  const statusText = document.getElementById("statusText");
+  const themeBtn = document.getElementById("themeBtn");
+  const toggleBtn = document.getElementById("toggleBtn");
+  const modeSelect = document.getElementById("modeSelect");
+  const modeHint = document.getElementById("modeHint");
+  const logBox = document.getElementById("logBox");
+  const optRows = Array.from(document.querySelectorAll(".opt-row[data-opt]"));
+
+  function applyTheme(t) {
+    const theme = t === "light" ? "light" : "dark";
+    S.theme = theme;
+    document.documentElement.setAttribute("data-theme", theme);
+    themeBtn.textContent = theme === "light" ? "☾ Dark" : "☀ Light";
+  }
+
+  function render() {
+    statusPill.classList.toggle("on", !!S.on);
+    statusText.textContent = S.on ? "ON" : "OFF";
+    toggleBtn.classList.toggle("on", !!S.on);
+    toggleBtn.textContent = S.on ? "Stop NetUnblock" : "Start NetUnblock";
+    modeSelect.value = String(S.mode || 5);
+    modeHint.textContent = MODE_HINTS[S.mode] || MODE_HINTS[5];
+    optRows.forEach((row) => {
+      const active = !!S[row.dataset.opt];
+      row.classList.toggle("on", active);
+      row.setAttribute("aria-checked", active ? "true" : "false");
+    });
+    applyTheme(S.theme);
+  }
+
+  window.nuState = (s) => {
+    S = Object.assign(S, s);
+    render();
+  };
+
+  window.nuLog = (line) => {
+    const d = document.createElement("div");
+    d.textContent = line;
+    logBox.appendChild(d);
+    while (logBox.children.length > 300) logBox.firstChild.remove();
+    logBox.scrollTop = logBox.scrollHeight;
+  };
+
+  window.nuSetActive = () => {};
+
+  toggleBtn.addEventListener("click", () => post("toggle"));
+  modeSelect.addEventListener("change", () => post("mode:" + modeSelect.value));
+  themeBtn.addEventListener("click", () => {
+    const next = S.theme === "light" ? "dark" : "light";
+    applyTheme(next);
+    post("theme:" + next);
+  });
+
+  optRows.forEach((row) => {
+    const trigger = () => post("opt:" + row.dataset.opt + ":" + (row.classList.contains("on") ? 0 : 1));
+    row.addEventListener("click", trigger);
+    row.addEventListener("keydown", (e) => {
+      if (e.key === " " || e.key === "Enter") { e.preventDefault(); trigger(); }
+    });
+  });
+
+  document.getElementById("testBtn").addEventListener("click", () => post("test"));
+  document.getElementById("guideBtn").addEventListener("click", () => post("guide"));
+  document.getElementById("supportBtn").addEventListener("click", () => post("support"));
+  document.getElementById("clearLogBtn").addEventListener("click", () => { logBox.innerHTML = ""; });
+
+  render();
+  post("ready");
+})();
+</script>
+</body>
+</html>

@@ -53,18 +53,25 @@ class FirewallTests(unittest.TestCase):
     def test_nft_ruleset_contains_bypass_and_fwmark(self):
         ruleset = render_nft_ruleset(include_synack=True)
         self.assertIn("table inet netunblock", ruleset)
-        self.assertIn("meta mark & 0x40000000 != 0 return", ruleset)
+        self.assertIn("chain predefrag", ruleset)
+        self.assertIn("meta mark & 0x40000000 != 0 notrack", ruleset)
+        self.assertIn("chain postrouting", ruleset)
         self.assertIn("queue num 200 bypass", ruleset)
-        self.assertIn("chain input", ruleset)
+        self.assertIn("chain prerouting", ruleset)
+        self.assertIn("icmp type time-exceeded ct state invalid drop", ruleset)
+        self.assertIn("tcp flags & (syn|ack)", ruleset)
 
         ruleset_no_in = render_nft_ruleset(include_synack=False)
-        self.assertNotIn("chain input", ruleset_no_in)
+        self.assertIn("chain prerouting", ruleset_no_in)
+        self.assertNotIn("tcp flags & (syn|ack)", ruleset_no_in)
 
     def test_iptables_commands(self):
         cmds = render_iptables_commands("iptables", include_synack=True)
         flat = [" ".join(c) for c in cmds]
+        self.assertTrue(any("-t raw" in s and "NOTRACK" in s for s in flat))
+        self.assertTrue(any("POSTROUTING" in s and "NETUNBLOCK_OUT" in s for s in flat))
         self.assertTrue(any("NETUNBLOCK_OUT" in s and "--queue-bypass" in s for s in flat))
-        self.assertTrue(any("NETUNBLOCK_IN" in s and "SYN,ACK" in s for s in flat))
+        self.assertTrue(any("PREROUTING" in s and "NETUNBLOCK_IN" in s for s in flat))
 
 
 class DnsAndHostsTests(unittest.TestCase):
@@ -148,6 +155,15 @@ class DnsAndHostsTests(unittest.TestCase):
             stop_up.set()
             upstream_sock.close()
 
+    def test_redirect_dns_rapid_stop_restart_reuses_port(self):
+        dns = RedirectDns(ip=DISCORD_IP, upstream_ips=[], bind_ip="127.0.0.1", port=0)
+        self.assertTrue(dns.start())
+        port = dns.bound_port
+        dns.stop()
+        dns2 = RedirectDns(ip=DISCORD_IP, upstream_ips=[], bind_ip="127.0.0.1", port=port)
+        self.assertTrue(dns2.start())
+        dns2.stop()
+
 
 class ConfigAndDaemonTests(unittest.TestCase):
     def test_kv_persistence_and_legacy_format(self):
@@ -215,7 +231,8 @@ class UiBridgeTests(unittest.TestCase):
         with open(ui, "r", encoding="utf-8") as f:
             html = f.read()
         self.assertIn("webkit.messageHandlers.netunblock", html)
-        self.assertIn("nuSetActive", html)
+        self.assertIn('data-theme="dark"', html)
+        self.assertIn('data-theme="light"', html)
         self.assertIn("Start with Linux", html)
         self.assertIn("Riot CDN fix", html)
 

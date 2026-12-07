@@ -170,13 +170,24 @@ class RedirectDns:
     def start(self) -> bool:
         if self._running:
             return True
-        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        try:
-            sock.bind((self.bind_ip, self.port))
-            self.bound_port = sock.getsockname()[1]
-        except OSError as ex:
-            self.log(f"Redirect DNS could not bind {self.bind_ip}:{self.port}: {ex}")
-            sock.close()
+        last_err: Optional[OSError] = None
+        sock: Optional[socket.socket] = None
+        for attempt in range(3):
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                sock.bind((self.bind_ip, self.port))
+                self.bound_port = sock.getsockname()[1]
+                last_err = None
+                break
+            except OSError as ex:
+                last_err = ex
+                sock.close()
+                sock = None
+                if attempt < 2:
+                    time.sleep(0.15)
+        if last_err is not None or sock is None:
+            self.log(f"Redirect DNS could not bind {self.bind_ip}:{self.port}: {last_err}")
             return False
         self._sock = sock
         self._running = True
@@ -194,6 +205,10 @@ class RedirectDns:
                 sock.close()
             except OSError:
                 pass
+        thread = self._thread
+        self._thread = None
+        if thread is not None and thread.is_alive():
+            thread.join(timeout=1.0)
         if self._pool is not None:
             self._pool.shutdown(wait=False)
             self._pool = None

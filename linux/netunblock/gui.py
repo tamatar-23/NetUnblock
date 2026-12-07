@@ -116,6 +116,9 @@ class NetUnblockApp(Gtk.Application):
 
         self.ui_cfg_path = get_user_ui_config_path()
         self.ui_cfg = load_kv(self.ui_cfg_path)
+        saved_theme = self.ui_cfg.get("theme", "dark")
+        if saved_theme not in ("light", "dark"):
+            saved_theme = "dark"
         self.state: Dict[str, Any] = {
             "platform": "linux",
             "on": False,
@@ -123,7 +126,7 @@ class NetUnblockApp(Gtk.Application):
             "auto": False,
             "discord": False,
             "riot": False,
-            "theme": self.ui_cfg.get("theme") or "ember",
+            "theme": saved_theme,
             "anim": self.ui_cfg.get("anim", "1") != "0",
         }
         self._last_log_id = 0
@@ -162,25 +165,20 @@ class NetUnblockApp(Gtk.Application):
                 self._present_window()
 
     def _build_window(self) -> None:
+        win = Gtk.ApplicationWindow(application=self)
+        win.set_default_size(480, 700)
+        win.set_size_request(420, 580)
+        win.set_decorated(True)
+        win.set_resizable(True)
+        win.set_title("NetUnblock")
         if _USING_GTK4:
-            win = Gtk.ApplicationWindow(application=self)
-            win.set_default_size(370, 580)
-            win.set_decorated(False)
-            win.set_resizable(False)
-            win.set_title("NetUnblock")
             win.connect("close-request", self._on_close_request)
             win.connect("notify::is-active", lambda *_: self._sync_web_active())
         else:
-            win = Gtk.ApplicationWindow(application=self)
-            win.set_default_size(370, 580)
-            win.set_decorated(False)
-            win.set_resizable(False)
-            win.set_title("NetUnblock")
             win.connect("delete-event", self._on_delete_event)
             win.connect("window-state-event", lambda *_: self._sync_web_active())
 
         self.window = win
-        self._apply_dark_css(win)
 
         ucm = WebKit.UserContentManager()
         if _USING_GTK4:
@@ -194,28 +192,14 @@ class NetUnblockApp(Gtk.Application):
         else:
             wv = WebKit.WebView.new_with_user_content_manager(ucm)
         self.webview = wv
-
-        rgba = Gdk.RGBA()
-        rgba.parse("#050307")
-        wv.set_background_color(rgba)
-        wv.set_size_request(370, 580)
+        self._apply_webview_bg(self.state["theme"])
 
         settings = wv.get_settings()
         settings.set_enable_developer_extras(False)
         wv.connect("context-menu", lambda *_: True)
 
         if _USING_GTK4:
-            overlay = Gtk.Overlay()
-            overlay.set_child(wv)
-            # Top-left 280x30 drag handle matches the titlebar while leaving right-side ◐ – ✕ buttons clickable.
-            drag_handle = Gtk.WindowHandle()
-            drag_handle.set_halign(Gtk.Align.START)
-            drag_handle.set_valign(Gtk.Align.START)
-            drag_box = Gtk.Box()
-            drag_box.set_size_request(280, 30)
-            drag_handle.set_child(drag_box)
-            overlay.add_overlay(drag_handle)
-            win.set_child(overlay)
+            win.set_child(wv)
         else:
             win.add(wv)
             wv.show_all()
@@ -226,26 +210,14 @@ class NetUnblockApp(Gtk.Application):
                 html = f.read()
             wv.load_html(html, "https://netunblock.app/")
         else:
-            wv.load_html("<html><body style='background:#050307;color:#fff;font-family:sans-serif;padding:24px'>UI file missing.</body></html>", "https://netunblock.app/")
+            wv.load_html("<html><body style='background:#13151a;color:#fff;font-family:sans-serif;padding:24px'>UI file missing.</body></html>", "https://netunblock.app/")
 
-    @staticmethod
-    def _apply_dark_css(win: Gtk.Window) -> None:
-        provider = Gtk.CssProvider()
-        css = b"window { background-color: #050307; }"
-        if _USING_GTK4:
-            provider.load_from_data(css)
-            Gtk.StyleContext.add_provider_for_display(
-                win.get_display(),
-                provider,
-                Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
-            )
-        else:
-            provider.load_from_data(css)
-            Gtk.StyleContext.add_provider_for_screen(
-                win.get_screen(),
-                provider,
-                Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
-            )
+    def _apply_webview_bg(self, theme: str) -> None:
+        if not self.webview:
+            return
+        rgba = Gdk.RGBA()
+        rgba.parse("#f3f5f8" if theme == "light" else "#13151a")
+        self.webview.set_background_color(rgba)
 
     def _build_tray(self) -> None:
         self.tray = TrayIcon(
@@ -291,9 +263,11 @@ class NetUnblockApp(Gtk.Application):
                 return
             self._run_daemon_op("set_mode", lambda c: c.call("set_mode", mode=num))
         elif cmd == "theme" and len(parts) == 2:
-            self.state["theme"] = parts[1]
-            self.ui_cfg["theme"] = parts[1]
+            theme = "light" if parts[1] == "light" else "dark"
+            self.state["theme"] = theme
+            self.ui_cfg["theme"] = theme
             save_kv(self.ui_cfg_path, self.ui_cfg)
+            self._apply_webview_bg(theme)
         elif cmd == "anim" and len(parts) == 2:
             anim = parts[1] != "0"
             self.state["anim"] = anim
