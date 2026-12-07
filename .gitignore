@@ -6,3 +6,9 @@ settings.txt
 engine-out/
 signed/
 out/
+__pycache__/
+*.pyc
+*.rpm
+*.deb
+*.tar.gz
+

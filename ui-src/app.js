@@ -1,8 +1,15 @@
-/* ===== app bridge: the window talks to NetUnblock.exe through WebView2 messages ===== */
+/* ===== app bridge: the window talks to NetUnblock through WebView2 / WebKitGTK messages ===== */
 window.NU_FPS=30;
 (()=>{
-const HOST=window.chrome&&window.chrome.webview;
+const HOST=(window.chrome&&window.chrome.webview)||(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.netunblock);
 const post=m=>{if(HOST)HOST.postMessage(m);else console.log('[host]',m)};
+window.nuSetActive=on=>{const p=!on;if(!!window.NU_PAUSED===p)return;window.NU_PAUSED=p;if(on&&typeof frame==='function')requestAnimationFrame(frame)};
+let linuxLabelsDone=false;
+function applyLinuxLabels(){if(linuxLabelsDone)return;linuxLabelsDone=true;
+  const rep=[['Start with Windows','Start with Linux'],['Valorant fix','Riot CDN fix'],['Valorant','Riot CDN'],['VALORANT','RIOT CDN'],['RIOT CLIENT · FRIENDS','RIOT CDN · DOWNLOADS']];
+  const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+  let n;while((n=w.nextNode())){let t=n.nodeValue;for(const [a,b] of rep)if(t.includes(a))t=t.split(a).join(b);if(t!==n.nodeValue)n.nodeValue=t}
+  document.querySelectorAll('[data-on]').forEach(el=>{if(el.dataset.on==='RIOT CLIENT · FRIENDS')el.dataset.on='RIOT CDN · DOWNLOADS'})}
 const THEMES_UI=[['ember','w1','Ember Dusk'],['dusk','w2','Title Screen'],['night','w4','Lantern Night'],['redmoon','w5','Red Moon'],['peaks','w6','Violet Peaks']];
 const ACC={w1:'#ff8a5a',w2:'#ffb3c8',w4:'#ffb08a',w5:'#ff6a56',w6:'#c58cff'};
 let S={on:false,mode:5,auto:false,discord:false,riot:false,theme:'ember',anim:true};
@@ -22,6 +29,7 @@ setMode=(win,i)=>post('mode:'+MODES[i][0]);
 animToggle=el=>post('anim:'+(el.classList.contains('on')?1:0));
 
 window.nuState=s=>{S=Object.assign(S,s);
+  if(S.platform==='linux')applyLinuxLabels();
   document.querySelectorAll('.win').forEach(w=>{
     _setMode(w,Math.max(0,MODES.findIndex(m=>+m[0]===S.mode)));
     if(w.classList.contains('off')===S.on)_tog(w.id);

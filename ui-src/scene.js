@@ -353,7 +353,7 @@ const VIS=new IntersectionObserver(es=>es.forEach(e=>{const w=e.target;w._vis=e.
 document.querySelectorAll('canvas.bg[data-fx]').forEach(c=>{const ent={c,win:c.closest('.win'),api:null};LOOPS.push(ent);ent.win._api=null;
   ent.win._start=()=>{ent.win._started=true;const api={win:ent.win};photoScene(c,DEF[c.dataset.fx]||c.dataset.fx,api).then(()=>{ent.api=api;ent.win._api=api;c.classList.add('ready')})};VIS.observe(ent.win)});
 // window.NU_FPS caps the frame rate (the app uses 30, like anime's limited frame rate; halves the CPU)
-let lastT=0,accT=0;function frame(t){let dt=t-(lastT||t);lastT=t;if(window.NU_FPS){accT+=dt;if(accT<1000/window.NU_FPS-3){requestAnimationFrame(frame);return}dt=accT;accT=0}dt=Math.min(50,dt);const asleep=w=>w.classList.contains('tray')||w._vis===false;
+let lastT=0,accT=0;function frame(t){if(window.NU_PAUSED){lastT=0;return}let dt=t-(lastT||t);lastT=t;if(window.NU_FPS){accT+=dt;if(accT<1000/window.NU_FPS-3){requestAnimationFrame(frame);return}dt=accT;accT=0}dt=Math.min(50,dt);const asleep=w=>w.classList.contains('tray')||w._vis===false;
   // a window in the tray (or scrolled away) draws nothing at all, so it costs no CPU
   LOOPS.forEach(e=>{if(e.api&&!asleep(e.win))e.api.step(dt)});
   FIRES.forEach(F=>{if(asleep(F.win)||F.win.classList.contains('noanim'))return;const off=F.win.classList.contains('off');if(F.keep&&off)return;F.sim.step(dt,F.on()&&!(off&&!F.keep),F.wind)});requestAnimationFrame(frame)}

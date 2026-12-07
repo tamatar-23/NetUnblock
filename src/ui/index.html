@@ -1060,17 +1060,24 @@ const VIS=new IntersectionObserver(es=>es.forEach(e=>{const w=e.target;w._vis=e.
 document.querySelectorAll('canvas.bg[data-fx]').forEach(c=>{const ent={c,win:c.closest('.win'),api:null};LOOPS.push(ent);ent.win._api=null;
   ent.win._start=()=>{ent.win._started=true;const api={win:ent.win};photoScene(c,DEF[c.dataset.fx]||c.dataset.fx,api).then(()=>{ent.api=api;ent.win._api=api;c.classList.add('ready')})};VIS.observe(ent.win)});
 // window.NU_FPS caps the frame rate (the app uses 30, like anime's limited frame rate; halves the CPU)
-let lastT=0,accT=0;function frame(t){let dt=t-(lastT||t);lastT=t;if(window.NU_FPS){accT+=dt;if(accT<1000/window.NU_FPS-3){requestAnimationFrame(frame);return}dt=accT;accT=0}dt=Math.min(50,dt);const asleep=w=>w.classList.contains('tray')||w._vis===false;
+let lastT=0,accT=0;function frame(t){if(window.NU_PAUSED){lastT=0;return}let dt=t-(lastT||t);lastT=t;if(window.NU_FPS){accT+=dt;if(accT<1000/window.NU_FPS-3){requestAnimationFrame(frame);return}dt=accT;accT=0}dt=Math.min(50,dt);const asleep=w=>w.classList.contains('tray')||w._vis===false;
   // a window in the tray (or scrolled away) draws nothing at all, so it costs no CPU
   LOOPS.forEach(e=>{if(e.api&&!asleep(e.win))e.api.step(dt)});
   FIRES.forEach(F=>{if(asleep(F.win)||F.win.classList.contains('noanim'))return;const off=F.win.classList.contains('off');if(F.keep&&off)return;F.sim.step(dt,F.on()&&!(off&&!F.keep),F.wind)});requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
 
-/* ===== app bridge: the window talks to NetUnblock.exe through WebView2 messages ===== */
+/* ===== app bridge: the window talks to NetUnblock through WebView2 / WebKitGTK messages ===== */
 window.NU_FPS=30;
 (()=>{
-const HOST=window.chrome&&window.chrome.webview;
+const HOST=(window.chrome&&window.chrome.webview)||(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.netunblock);
 const post=m=>{if(HOST)HOST.postMessage(m);else console.log('[host]',m)};
+window.nuSetActive=on=>{const p=!on;if(!!window.NU_PAUSED===p)return;window.NU_PAUSED=p;if(on&&typeof frame==='function')requestAnimationFrame(frame)};
+let linuxLabelsDone=false;
+function applyLinuxLabels(){if(linuxLabelsDone)return;linuxLabelsDone=true;
+  const rep=[['Start with Windows','Start with Linux'],['Valorant fix','Riot CDN fix'],['Valorant','Riot CDN'],['VALORANT','RIOT CDN'],['RIOT CLIENT · FRIENDS','RIOT CDN · DOWNLOADS']];
+  const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+  let n;while((n=w.nextNode())){let t=n.nodeValue;for(const [a,b] of rep)if(t.includes(a))t=t.split(a).join(b);if(t!==n.nodeValue)n.nodeValue=t}
+  document.querySelectorAll('[data-on]').forEach(el=>{if(el.dataset.on==='RIOT CLIENT · FRIENDS')el.dataset.on='RIOT CDN · DOWNLOADS'})}
 const THEMES_UI=[['ember','w1','Ember Dusk'],['dusk','w2','Title Screen'],['night','w4','Lantern Night'],['redmoon','w5','Red Moon'],['peaks','w6','Violet Peaks']];
 const ACC={w1:'#ff8a5a',w2:'#ffb3c8',w4:'#ffb08a',w5:'#ff6a56',w6:'#c58cff'};
 let S={on:false,mode:5,auto:false,discord:false,riot:false,theme:'ember',anim:true};
@@ -1090,6 +1097,7 @@ setMode=(win,i)=>post('mode:'+MODES[i][0]);
 animToggle=el=>post('anim:'+(el.classList.contains('on')?1:0));
 
 window.nuState=s=>{S=Object.assign(S,s);
+  if(S.platform==='linux')applyLinuxLabels();
   document.querySelectorAll('.win').forEach(w=>{
     _setMode(w,Math.max(0,MODES.findIndex(m=>+m[0]===S.mode)));
     if(w.classList.contains('off')===S.on)_tog(w.id);

@@ -94,8 +94,62 @@ jobs:
           name: NetUnblock-zip
           path: NetUnblock.zip
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NetUnblock-setup
+          path: dist/NetUnblock-Setup.exe
+
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version
+        id: ver
+        run: |
+          v=$(grep -oP 'AssemblyFileVersion\("\K[0-9]+\.[0-9]+\.[0-9]+' src/NetUnblock.cs)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc make zlib1g-dev libnetfilter-queue-dev libnfnetlink-dev libmnl-dev rpm dpkg-dev python3
+
+      - name: Build Linux packages
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: bash linux/build.sh --from-source --rpm --deb
+
+      - name: Run Linux tests
+        run: python3 -m unittest discover -s linux/tests -v
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NetUnblock-linux
+          path: |
+            dist/NetUnblock-linux-*.tar.gz
+            dist/netunblock-*.rpm
+            dist/netunblock_*.deb
+
+  publish:
+    needs: [build, build-linux]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version
+        id: ver
+        run: |
+          v=$(grep -oP 'AssemblyFileVersion\("\K[0-9]+\.[0-9]+\.[0-9]+' src/NetUnblock.cs)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
       - name: Publish release
-        if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v2
         with:
           draft: false
@@ -103,5 +157,8 @@ jobs:
           name: NetUnblock ${{ steps.ver.outputs.version }}
           body_path: .github/release-notes/${{ github.ref_name }}.md
           files: |
-            NetUnblock.zip
-            dist/NetUnblock-Setup.exe
+            artifacts/NetUnblock.zip
+            artifacts/NetUnblock-Setup.exe
+            artifacts/NetUnblock-linux-*.tar.gz
+            artifacts/netunblock-*.rpm
+            artifacts/netunblock_*.deb

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=NetUnblock
+Comment=One-click DPI bypass for Linux (no VPN, no lag)
+Exec=netunblock
+Icon=netunblock
+Terminal=false
+Categories=Network;Utility;
+StartupNotify=false
+StartupWMClass=org.netunblock.App

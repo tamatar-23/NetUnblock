@@ -1,11 +1,12 @@
 # NetUnblock
 
-A one-click Windows app for getting past **DPI website blocking** on networks that block sites and apps like Discord, Steam and Reddit. It is not a VPN: your traffic does not go through any outside server, so you keep full speed and normal latency.
+A one-click Windows & Linux app for getting past **DPI website blocking** on networks that block sites and apps like Discord, Steam and Reddit. It is not a VPN: your traffic does not go through any outside server, so you keep full speed and normal latency.
 
 <p align="center">
   <a href="https://github.com/violet-non-rendered-object/NetUnblock/releases/latest/download/NetUnblock-Setup.exe"><img src="https://img.shields.io/badge/Download%20for%20Windows-NetUnblock--Setup.exe-2ea44f?style=for-the-badge&logo=windows&logoColor=white" alt="Download NetUnblock for Windows"></a>
+  <a href="https://github.com/violet-non-rendered-object/NetUnblock/releases/latest"><img src="https://img.shields.io/badge/Download%20for%20Linux-.rpm%20%7C%20.deb%20%7C%20.tar.gz-3584e4?style=for-the-badge&logo=linux&logoColor=white" alt="Download NetUnblock for Linux"></a>
   <br>
-  <sub>Windows 10 / 11 (64-bit) &middot; <a href="https://github.com/violet-non-rendered-object/NetUnblock/releases/latest/download/NetUnblock.zip">Portable zip</a> &middot; <a href="https://github.com/violet-non-rendered-object/NetUnblock/releases">All releases</a></sub>
+  <sub>Windows 10 / 11 (64-bit) &middot; <a href="https://github.com/violet-non-rendered-object/NetUnblock/releases/latest/download/NetUnblock.zip">Portable zip</a> &middot; Linux (Fedora / Ubuntu / Debian / portable) &middot; <a href="https://github.com/violet-non-rendered-object/NetUnblock/releases">All releases</a></sub>
 </p>
 
 ## How to use
@@ -57,6 +58,37 @@ Mode 5 is the general setting for games. Keep **Mode 5** on, switch NetUnblock o
 ## Uninstall
 Installed with the setup: **Settings > Apps > NetUnblock > Uninstall**. It turns NetUnblock off and undoes everything it changed.
 Zip version: turn off *Start with Windows*, *Discord fix* and *Valorant fix*, switch NetUnblock off, **Exit** from the tray icon and delete the folder.
+
+## Linux
+NetUnblock runs natively on Linux (Wayland and X11) using [zapret](https://github.com/bol-van/zapret) (`nfqws`), `nftables`/`iptables` NFQUEUE rules, and the same animated themed UI inside WebKitGTK.
+
+### Install or run portable
+- **Fedora / RHEL / openSUSE**: `sudo dnf install ./netunblock-*.rpm`
+- **Ubuntu / Debian**: `sudo apt install ./netunblock_*.deb`
+- **Portable `.tar.gz`**: extract and run `./netunblock` directly (prompts once via Polkit when you start the bypass), or install system-wide with `sudo ./install.sh`.
+
+### CLI usage
+You can also control everything from a terminal:
+```bash
+netunblock start              # Start with saved mode (Mode 5 by default)
+netunblock start --mode 1     # Start with Mode 1
+netunblock status             # Show bypass, mode, and fix states
+netunblock discord on         # Enable Discord hosts + split-DNS fix
+netunblock riot on            # Enable Riot CDN split-DNS fix
+netunblock autostart on       # Enable systemd service at boot
+netunblock test               # Test blocked site reachability
+netunblock stop               # Stop bypass and remove firewall rules
+```
+
+### What it changes on Linux
+- Installs into `/opt/netunblock` with a `netunblock.service` systemd unit (only enabled at boot when *Start with Linux* is on).
+- Adds an isolated `table inet netunblock` in `nftables` (or `NETUNBLOCK_OUT`/`NETUNBLOCK_IN` in `iptables`) with `bypass` enabled so traffic never drops if the engine stops.
+- With **Discord fix** or **Riot CDN fix** on, runs a local split-DNS server on a dummy `netunblock-dns` link via `systemd-resolved` (leaving your Wi-Fi/Ethernet DNS untouched) and updates `/etc/hosts` for Discord.
+
+### Uninstall (Linux)
+- RPM: `sudo dnf remove netunblock`
+- DEB: `sudo apt remove netunblock`
+- Portable install: `sudo /opt/netunblock/uninstall.sh`
 
 ## Privacy policy
 This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
